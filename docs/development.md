@@ -146,6 +146,15 @@ translations are keyed by that English (`tools/locale/README.md`). Changing the 
 leaves its translations behind until they're redone for the new English; `translate.py status` and
 `check <locale>` say which.
 
+### Exporting the transforms (for a program outside the game)
+
+`python -P tools/uimap-export.py <cache> <out.json> [build]` writes what `uimap.World` computes —
+each map's rectangle on the world map (947) as `C_Map.GetMapRectOnMap` gives it, each game map's
+yards-to-map regions, and (for a client with a `World.lua`) its stitched world — as JSON. It builds
+nothing under `OpenMap/` and writes nothing the addon reads: it is for a page or a program outside
+the game that has to put a character's `(mapID, x, y)` on one map. Same tables as step 1, fetched
+into the same cache folder; the file's header says how each field converts a position.
+
 A dungeon entrance the game's tables don't have (a Dire Maul wing's own door, a second way in,
 WoW Forever's new dungeons): stand in the portal in game and type `/openmap entrance <name>`, with
 the name as `build.py` lists it (`Dire Maul - East`, `The Hall of Thanes`). It prints the line (and
