@@ -314,7 +314,11 @@ Fed the view (centre, half extents, zoom) on every pan and zoom (`S.SetView`):
   (asked afresh each call; asking registers and makes nothing): `mod.ExploreDone(mapID, key)` for one place,
   `mod.ExplorePlaces(filter)` for the places left (each `{ mapID, key, x, y, name, ach, indoor }`; `filter` nil,
   or `{ maps = { [mapID] = true } }`), `mod.ExploreZones()` for each zone's `{ mapID, ach, left, all }`. They're
-  OpenMap's own, not part of `OpenMapAPI` (docs/api.md).
+  OpenMap's own, not part of `OpenMapAPI` (docs/api.md). A Shift-click on a place's pin (its `OnClick`; a
+  click, Ctrl- and Alt-click as before) goes to TourPicker.lua's `mod.TourShiftPlace`, and so does one inside
+  its outline: WorldMap.lua's canvas click asks `mod.TourShiftClick`, which asks `mod.ExplorePlaceAt(u, v)`
+  for the place drawn whose outline holds the point (even-odd on its decoded loops, the zones drawn in view
+  only; of two, the nearer pin's). The pin's tooltip says so, and says when a place is indoors.
 - `Nav.lua`: find me, reopening where you left off, the waypoint followed (Blizzard's user
   waypoint, else OpenMap's own, and TomTom's), search (zones, dungeons, flight masters), group
   members off the map underneath.
@@ -355,6 +359,25 @@ Fed the view (centre, half extents, zoom) on every pan and zoom (`S.SetView`):
     "skip", "pause", "resume", "stop", "end"), for a panel to redraw; Pins.lua's list is one.
   In both tocs: the queue and Follow in order are the client's own; only `explore` stops need
   Forever's Explore.lua.
+- `TourPicker.lua` (WoW Forever's toc only): the exploration tour's zone picker, its list of stops, and
+  Shift-click on a place to explore. Nothing is made or handled until one of its windows opens or a tour
+  starts here. The picker (the menu's "Plan an exploration tour", after Show places to explore; the list's
+  Choose zones) has four scopes: Everything (every zone with places left, both continents), This continent
+  (the zones under your continent's map), This zone (your map walked up to its zone, from a cave or a
+  subzone), Custom (the zones with places left, each `left/all` and its level range from `ns.MapLevels`,
+  ticked one by one; Select All Unexplored, Clear). Start tour: the scope's places (`mod.TourScopePlaces`)
+  and the ones Shift-clicked into the tour there is, planned by `mod.TourPlan` (TourPlan.lua) when it's
+  there, else in a simple order (the zone with the place nearest you, then each nearest place through it;
+  on the stitched map's px), set and started. The scope and ticks are kept per character
+  (`OpenMapCharDB.worldmap.tourPick`), and the tour's own in its info: `{ from = "explore", scope, maps =
+  { [mapID] = true }, singles = { "mapID:key" }, first, seconds, warnings }` (the last three the planner's
+  overview). Shift-click (`mod.TourShiftPlace`): the place at the tour's end (its info's singles too),
+  else a tour of it alone. The list (the menu's "Tour list"; it opens as a tour starts here): the stops in
+  order, the one in hand marked, travel stops blue, warnings orange; at the top the first leg (before it's
+  begun) or the stop in hand, the places and zones left, the estimate and the warnings; Skip, Pause /
+  Resume (Start, stopped), Stop (forgotten), Re-plan (`mod.TourReplan` when there, else the scope's places
+  left again, the skipped ones among them), Choose zones. Redrawn on `mod.tourHooks`. For the planner:
+  `mod.TourExploreStop(place)` (a place as a stop; indoors in its title) and `mod.TourScopePlaces(info)`.
 - `Friends.lua`: friends and guild members online, by zone (a badge each, from the friends lists and
   the guild roster), or as a class-coloured dot for those who share where they are: addon messages
   (prefix `OpenMapLoc`, every few seconds while moving) to the guild and to friends found to use

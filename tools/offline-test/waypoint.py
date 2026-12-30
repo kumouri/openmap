@@ -506,6 +506,22 @@ class ClicksUnchangedTests(unittest.TestCase):
                     "ctrl = false alt = true PinClick({ data = {} })")
         self.assertEqual((lua.eval("edited"), lua.eval("linked"), lua.eval("dropped")), (1, 1, 2))
 
+    def test_shift_click_inside_a_place_to_explore_else_as_before(self):
+        # (TourPicker.lua: inside a place's outline, it goes into the tour; anywhere else the click goes on as it
+        # did, to Shortest Path Forever or a zoom in)
+        self.lua.execute("shift = true assert(OnCanvasClick(true, 'LeftButton') == false)")
+        self.lua.execute("asked, inside = 0, true function mod.TourShiftClick() asked = asked + 1 return inside end")
+        self.lua.execute("assert(OnCanvasClick(true, 'LeftButton') == true)")
+        self.lua.execute("inside = false assert(OnCanvasClick(true, 'LeftButton') == false)")
+        self.assertEqual((self.lua.eval("asked"), self.lua.eval("dropped"), self.lua.eval("#glided")), (2, 0, 0))
+        # (Ctrl-Shift still drops a pin; Alt-Shift isn't the tour's)
+        self.lua.execute("inside = true ctrl = true assert(OnCanvasClick(true, 'LeftButton') == true)")
+        self.lua.execute("ctrl, alt = false, true assert(OnCanvasClick(true, 'LeftButton') == false)")
+        self.assertEqual((self.lua.eval("asked"), self.lua.eval("dropped")), (2, 1))
+        # (the controller's press, `from` nil: a zoom, as before)
+        self.lua.execute("alt = false assert(OnCanvasClick(nil, 'LeftButton') == true)")
+        self.assertEqual((self.lua.eval("asked"), self.lua.eval("glided[1]")), (2, 4))
+
     def test_the_tour_adds_no_click(self):
         for name in ("IsControlKeyDown", "IsAltKeyDown", "IsShiftKeyDown", "IsModifiedClick", "OnClick", "OnMouseUp",
                      "OnMouseDown", "AddCanvasClickHandler", "HookScript", "SetScript"):

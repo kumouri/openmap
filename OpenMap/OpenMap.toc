@@ -109,6 +109,7 @@ Map\Nav.lua
 Map\Combat.lua
 Map\Pins.lua
 Map\Tour.lua
+Map\TourPicker.lua
 Map\Friends.lua
 Map\News.lua
 Map\Window.lua

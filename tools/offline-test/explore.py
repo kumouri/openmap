@@ -176,7 +176,12 @@ end
 events = {}
 function ns.RegisterEvent(owner, event, fn) events[event] = fn end
 function ns.UnregisterEvent(owner, event) events[event] = nil end
-ns.Safe = { Value = function(v) return v end, Call = function(fn, ...) local ok, v = pcall(fn, ...) if ok then return v end end }
+ns.Safe = { Value = function(v) return v end, Call = function(fn, ...) local ok, v = pcall(fn, ...) if ok then return v end end,
+    Finite = function(...) for i = 1, select("#", ...) do local v = select(i, ...) if type(v) ~= "number" or v ~= v or v == math.huge or v == -math.huge then return false end end return true end }
+shift, ctrl, alt = false, false, false
+function IsShiftKeyDown() return shift end
+function IsControlKeyDown() return ctrl end
+function IsAltKeyDown() return alt end
 function wipe(t) for k in pairs(t) do t[k] = nil end return t end
 C_Timer = { After = function(_, fn) fn() end }
 mapShown = false
@@ -682,6 +687,76 @@ class ModuleTests(unittest.TestCase):
         self.assertEqual(len(items(self.made)), 0)
         self.assertIsNone(self.lua.eval("events.CRITERIA_UPDATE"))
         self.assertGreater(self.lua.eval("criteriaCalls"), 0)          # (it does ask: the tour runs without the overlay)
+
+    # ---- Shift-click a place into the tour (spec 3.3): its pin, or inside its outline (TourPicker.lua's)
+    def shifted(self):
+        self.lua.execute("shifted = {} function mod.TourShiftPlace(p) shifted[#shifted + 1] = p return true end")
+        return self.lua.eval("shifted")
+
+    def test_shift_click_on_a_spot(self):
+        got = self.shifted()
+        self.mod.db.explore = True
+        self.view(8)
+        pins = [pin for _, pin in items(self.made["explore%d" % ELWYNN].pins)]
+        pin = pins[0]
+        piece = self.lua.eval("ns.MapExplore.pieces[%d]" % ELWYNN_ART)[pin.key]
+        for keys in ("", "ctrl", "alt", "shift ctrl", "shift alt"):     # (a click, Ctrl-, Alt-click: as they were)
+            self.lua.execute("shift, ctrl, alt = %s, %s, %s" % tuple("true" if k in keys.split() else "false" for k in ("shift", "ctrl", "alt")))
+            pin.OnClick(pin)
+        self.assertEqual(len(items(got)), 0)
+        self.lua.execute("shift, ctrl, alt = true, false, false")
+        pin.OnClick(pin)
+        p = got[1]
+        self.assertEqual((p.mapID, p.key, p.x, p.y, p.ach, p.name), (ELWYNN, pin.key, piece[3], piece[4], 776, "Area %d" % piece[2][1]))
+        self.assertIs(p.indoor, piece.indoor is True)      # (an indoor one: its middle, as ExplorePlaces has it)
+
+    def outline_point(self, key):
+        """a point (Elwynn's map, 0..1) inside `key`'s outline and no other's"""
+        pieces = self.lua.eval("ns.MapExplore.pieces[%d]" % ELWYNN_ART)
+        others = [q[5] for k, q in items(pieces) if k != key and q[5]]
+        for i in range(1, 100):
+            for j in range(1, 100):
+                x, y = i / 100, j / 100
+                if inside(pieces[key][5], x, y) and not any(inside(o, x, y) for o in others):
+                    return x, y
+        self.fail("no point inside %s alone" % key)
+
+    def test_shift_click_inside_an_outline(self):
+        pieces = self.lua.eval("ns.MapExplore.pieces[%d]" % ELWYNN_ART)
+        key = next(k for k in self.keys() if pieces[k][5])
+        x, y = self.outline_point(key)
+        u, v = 0.4 + x * 0.1, 0.6 + y * 0.1                       # (Elwynn's rectangle on the stitched map, S.Rect)
+        at = self.lua.eval("function(u, v) return mod.ExplorePlaceAt(u, v) end")
+        self.assertIsNone(at(u, v))                                # (the option off: nothing drawn, nothing there)
+        self.mod.db.explore = True
+        self.view(1)
+        self.assertIsNone(at(u, v))                                # (further out: the counts only)
+        self.view(8)
+        p = at(u, v)
+        self.assertEqual((p.mapID, p.key, p.x, p.y), (ELWYNN, key, pieces[key][3], pieces[key][4]))
+        self.assertIsNone(at(0.385, 0.65))                         # (outside every outline)
+        self.assertIsNone(at(0 / 1, float("nan")))
+        # (explored since: not drawn, not there)
+        self.lua.eval("unexplored")[key] = False
+        self.lua.eval("Explored")()
+        self.view(8)
+        self.assertIsNone(at(u, v))
+
+
+def inside(outline, x, y):
+    """Explore.lua's Inside: the point in the outline's loops, even-odd"""
+    c = False
+    for loop in outline.split():
+        pts = []
+        for i in range(0, len(loop) - 3, 4):
+            pts.append(tuple((B64.index(loop[i + k]) * 64 + B64.index(loop[i + k + 1])) / 4095 * 1.25 - 0.125 for k in (0, 2)))
+        j = len(pts) - 1
+        for i in range(len(pts)):
+            (xi, yi), (xj, yj) = pts[i], pts[j]
+            if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
+                c = not c
+            j = i
+    return c
 
 
 if __name__ == "__main__":

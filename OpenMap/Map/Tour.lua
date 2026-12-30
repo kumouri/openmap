@@ -1,7 +1,8 @@
 --------------------------------------------------------------------------------
 -- The tour: an ordered list of stops, followed one at a time, kept per character (OpenMapCharDB:
 -- worldmap -> tour) through a /reload and a logout. Nothing is made and no event is handled until a list
--- is started: the Pins list's Follow in order starts one of your pins (Pins.lua).
+-- is started: the Pins list's Follow in order starts one of your pins (Pins.lua); the exploration tour's
+-- picker, or a Shift-click on a place to explore, one of places (TourPicker.lua, WoW Forever's).
 --   with TomTom   one stop at a time in TomTom (AddWaypoint, persistent off: never in its saved list), its arrow
 --                 on it and a distance callback at the stop's yards; TomTom's "next closest waypoint" held
 --                 off while the tour runs (SuppressFeature: for the session, the player's setting as it is).
