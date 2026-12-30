@@ -2,7 +2,8 @@
 map's own pieces (Reveal.lua), each with its criterion (ExploreCriteria.lua), and Map/Explore.lua in Lua 5.1
 with Stitch.lua's pin sets and the achievement criteria stubbed: nothing made or asked with the option off, a
 zone's outlines and pins once it's in view, fewer once a place is explored (its criterion done for this
-character, its achievement earned, or the map's test), the zones' counts further out:
+character, its achievement earned, or the map's test), the zones' counts further out, and the same answer
+for the rest of the addon (mod.ExploreDone, ExplorePlaces, ExploreZones), the option on or off:
 python -P tools/offline-test/explore.py."""
 from pathlib import Path
 import re
@@ -605,6 +606,82 @@ class ModuleTests(unittest.TestCase):
         self.lua.execute("mapShown = true WorldMapFrame.onShow()")
         self.view(8)
         self.assertEqual(len(items(self.made["explore%d" % ELWYNN].pins)), self.pieces - 1)
+
+    # ---- the places, for the rest of the addon (spec 3.1 "The places")
+    def places(self, maps=None):
+        f = self.lua.eval("function(maps) if not maps then return mod.ExplorePlaces() end local m = {} for _, id in ipairs(maps) do m[id] = true end return mod.ExplorePlaces({ maps = m }) end")
+        return [p for _, p in items(f(self.lua.table(*maps) if maps else None))]
+
+    def test_places_every_one_left(self):
+        places = self.places()
+        self.assertEqual(len(places), 549)
+        data = self.lua.eval("ns.MapExplore")
+        art_of = {a[1]: a[2] for _, a in items(data.achievements)}
+        seen = set()
+        for p in places:
+            piece = data.pieces[art_of[p.mapID]][p.key]
+            self.assertEqual((p.x, p.y, p.ach), (piece[3], piece[4], piece[1]))
+            self.assertEqual(p.name, "Area %d" % piece[2][1])
+            self.assertIs(p.indoor, piece.indoor is True)
+            seen.add((p.mapID, p.key))
+        self.assertEqual(len(seen), 549)
+        self.assertEqual([p.mapID for p in places], sorted(p.mapID for p in places))   # (zone by zone, in order)
+        self.assertTrue(any(p.indoor for p in places))
+
+    def test_places_of_chosen_zones(self):
+        places = self.places([ELWYNN, 1426])
+        self.assertEqual({p.mapID for p in places}, {ELWYNN, 1426})
+        self.assertEqual(sum(1 for p in places if p.mapID == ELWYNN), self.pieces)
+        self.assertEqual(self.places([424242]), [])
+
+    def test_places_explored_left_out_in_the_same_order(self):
+        keys = self.keys()
+        self.criterion(keys[0], True)                        # (its criterion)
+        self.lua.eval("unexplored")[keys[1]] = False          # (the map's test)
+        left = [p.key for p in self.places([ELWYNN])]
+        self.assertEqual(left, keys[2:])
+        self.assertIs(self.mod.ExploreDone(ELWYNN, keys[0]), True)
+        self.assertIs(self.mod.ExploreDone(ELWYNN, keys[1]), True)
+        self.assertIs(self.mod.ExploreDone(ELWYNN, keys[2]), False)
+        self.criterion(keys[2], True, "Someone")             # (another character's)
+        self.assertIs(self.mod.ExploreDone(ELWYNN, keys[2]), False)
+        self.earned(True)                                     # (the achievement: every place)
+        self.assertEqual(self.places([ELWYNN]), [])
+        self.assertIs(self.mod.ExploreDone(ELWYNN, keys[2]), True)
+
+    def test_done_asked_afresh_each_time(self):
+        key = self.keys()[0]
+        self.assertIs(self.mod.ExploreDone(ELWYNN, key), False)
+        self.criterion(key, True)
+        self.assertIs(self.mod.ExploreDone(ELWYNN, key), True)
+        self.assertEqual(len(self.places([ELWYNN])), self.pieces - 1)
+
+    def test_done_of_no_such_place(self):
+        self.assertIsNone(self.mod.ExploreDone(ELWYNN, "1:2:3:4"))
+        self.assertIsNone(self.mod.ExploreDone(424242, self.keys()[0]))
+
+    def test_zones_and_their_counts(self):
+        zones = [z for _, z in items(self.mod.ExploreZones())]
+        self.assertEqual(len(zones), 43)
+        self.assertEqual([z.mapID for z in zones], sorted(z.mapID for z in zones))
+        self.assertEqual(sum(z.all for z in zones), 549)
+        elwynn = next(z for z in zones if z.mapID == ELWYNN)
+        self.assertEqual((elwynn.ach, elwynn.left, elwynn.all), (776, self.pieces, self.pieces))
+        self.criterion(self.keys()[0], True)
+        elwynn = next(z for _, z in items(self.mod.ExploreZones()) if z.mapID == ELWYNN)
+        self.assertEqual(elwynn.left, self.pieces - 1)
+        self.earned(True)
+        elwynn = next(z for _, z in items(self.mod.ExploreZones()) if z.mapID == ELWYNN)
+        self.assertEqual((elwynn.left, elwynn.all), (0, self.pieces))
+
+    def test_places_with_the_option_off_register_and_make_nothing(self):
+        self.mod.db.explore = False
+        self.assertEqual(len(self.places()), 549)
+        self.mod.ExploreZones()
+        self.mod.ExploreDone(ELWYNN, self.keys()[0])
+        self.assertEqual(len(items(self.made)), 0)
+        self.assertIsNone(self.lua.eval("events.CRITERIA_UPDATE"))
+        self.assertGreater(self.lua.eval("criteriaCalls"), 0)          # (it does ask: the tour runs without the overlay)
 
 
 if __name__ == "__main__":

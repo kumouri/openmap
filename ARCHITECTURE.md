@@ -310,7 +310,11 @@ Fed the view (centre, half extents, zoom) on every pan and zoom (`S.SetView`):
   character, or the achievement was earned by another), else the zone's achievement is this character's, else
   the game lists it explored on the zone's map (it, one at its place, or its own ground). A "no" from the first
   two never decides. `CRITERIA_UPDATE` is listened to only with the option on: at most once a second, and then
-  only the zone you're in is asked again.
+  only the zone you're in is asked again. The rest of OpenMap reads the same answer, with the option on or off
+  (asked afresh each call; asking registers and makes nothing): `mod.ExploreDone(mapID, key)` for one place,
+  `mod.ExplorePlaces(filter)` for the places left (each `{ mapID, key, x, y, name, ach, indoor }`; `filter` nil,
+  or `{ maps = { [mapID] = true } }`), `mod.ExploreZones()` for each zone's `{ mapID, ach, left, all }`. They're
+  OpenMap's own, not part of `OpenMapAPI` (docs/api.md).
 - `Nav.lua`: find me, reopening where you left off, the waypoint followed (Blizzard's user
   waypoint, else OpenMap's own, and TomTom's), search (zones, dungeons, flight masters), group
   members off the map underneath.

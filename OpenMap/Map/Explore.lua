@@ -8,6 +8,8 @@
 --   pieces   the map's own (Reveal.lua's "w:h:x:y")
 --   cheap    a zone's outlines and pins are made only once it's in view at the zoom they show from,
 --            and made again only when something there is explored; nothing while the map is closed
+--   places   mod.ExploreDone, ExplorePlaces, ExploreZones: the same answer for the rest of OpenMap (the tour),
+--            option on or off
 -- WoW Forever's toc only: a client without Explore.lua's data has no option and nothing drawn.
 --------------------------------------------------------------------------------
 
@@ -169,6 +171,53 @@ local function Progress(mapID)
 		if Done(mapID, key) then done = done + 1 end
 	end
 	return done, #z.keys
+end
+
+-- The places, for the rest of OpenMap (the tour, its zone picker): one answer to "explored", the overlay's
+-- (Done), asked afresh on each call, with the option on or off. Asking registers nothing and makes nothing.
+local order = {}                -- the zones' mapIDs, sorted: the lists come out in the same order each time
+for mapID in pairs(zones) do order[#order + 1] = mapID end
+table.sort(order)
+
+-- whether a place (Explore.lua's piece `key` of zone `mapID`) is explored; nil if it isn't one
+function mod.ExploreDone(mapID, key)
+	local z = zones[mapID]
+	if not z or not DATA.pieces[z.art][key] then return nil end
+	exploredNow[mapID] = nil
+	return Done(mapID, key)
+end
+
+-- the places left, each { mapID, key, x, y, name, ach, indoor }: x, y where to go on its zone's map (0..1), name
+-- the game's for its first area, indoor true for a cave or a building (x, y its piece's middle). filter: nil for
+-- every zone, or { maps = { [mapID] = true } }
+function mod.ExplorePlaces(filter)
+	local maps = filter and filter.maps
+	Fresh()
+	local out = {}
+	for _, mapID in ipairs(order) do
+		local z = zones[mapID]
+		if not maps or maps[mapID] then
+			for _, key in ipairs(z.keys) do
+				if not Done(mapID, key) then
+					local p = DATA.pieces[z.art][key]
+					out[#out + 1] = { mapID = mapID, key = key, x = p[3], y = p[4], name = C_Map.GetAreaInfo(p[2][1]),
+						ach = z.ach, indoor = p.indoor == true }
+				end
+			end
+		end
+	end
+	return out
+end
+
+-- every zone with an Explore achievement, each { mapID, ach, left, all }: its places left, and all it has
+function mod.ExploreZones()
+	Fresh()
+	local out = {}
+	for _, mapID in ipairs(order) do
+		local done, all = Progress(mapID)
+		out[#out + 1] = { mapID = mapID, ach = zones[mapID].ach, left = all - done, all = all }
+	end
+	return out
 end
 
 local function Title(z)
