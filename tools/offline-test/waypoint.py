@@ -4,6 +4,7 @@ python -P tools/offline-test/waypoint.py.
 With "Ctrl-click drops a pin" off, Ctrl-click is Blizzard's: it sets its waypoint on the map underneath, often
 a continent's, at the cursor clamped to that map's rectangle, where the game can't route to it (#19: set, never
 followed). It's put where the cursor is, on the zone there, and followed; a zone's own is left as it is.
+And the map's Ctrl-, Alt-, right- and Shift-clicks as they were before the tour (Tour.lua), which adds none.
 """
 from pathlib import Path
 import re
@@ -428,6 +429,87 @@ class ShortestPathWaypointTests(unittest.TestCase):
             RefreshWaypoint()
         """)
         self.assertIsNotNone(self.lua.eval("shown"))
+
+
+WORLDMAP = (Path(__file__).resolve().parents[2] / "OpenMap" / "Map" / "WorldMap.lua").read_text(encoding="utf-8")
+PINS = (Path(__file__).resolve().parents[2] / "OpenMap" / "Map" / "Pins.lua").read_text(encoding="utf-8")
+TOUR = (Path(__file__).resolve().parents[2] / "OpenMap" / "Map" / "Tour.lua").read_text(encoding="utf-8")
+
+
+class ClicksUnchangedTests(unittest.TestCase):
+    """The map's clicks as they were before the tour (Tour.lua): Ctrl-click drops a pin, Alt-click on the map is a
+    plain click (Alt takes off only a pin or the waypoint's marker), right-click zooms out; Shift-click on a map pin
+    puts it in chat. The tour adds no click of its own"""
+
+    def setUp(self):
+        self.lua = LuaRuntime(unpack_returned_tuples=True)
+        self.lua.execute("""
+            ctrl, shift, alt, fight = false, false, false, false
+            function IsControlKeyDown() return ctrl end
+            function IsShiftKeyDown() return shift end
+            function IsAltKeyDown() return alt end
+            function InCombatLockdown() return fight end
+            active, dropped, glided = true, 0, {}
+            own = { on = false }
+            mod = { db = {}, DropWaypoint = function() dropped = dropped + 1 end, CursorWorld = function() return 0.5, 0.5 end }
+            sc = { mouseButtonInfo = { LeftButton = { down = false } } }
+            function sc:GetCursorPosition() return 100, 100 end
+            function sc:WouldCursorPositionBeClick() return true end
+            function sc:OnMouseDown() end
+            function sc:OnMouseUp() end
+            WORLD = 947
+            S = { ChainAt = function() return { WORLD, 1415, 1429 } end, Rect = function() return 0, 1, 0, 1 end }
+            local fits = { [WORLD] = 0.5, [1415] = 1, [1429] = 4 }
+            function View() return 0, 0, 1 end
+            function Stitchable() return true end
+            function FitZoom(id) return fits[id] end
+            function GlideTo(u, v, zoom) glided[#glided + 1] = zoom end
+            ns, tinsert = { Safe = { Value = function(v) return v end } }, table.insert
+            map = { GetMapID = function() return 1415 end }
+            function map:EnumeratePinsByTemplate() return function() end end
+            MapCanvasMixin = { MouseAction = { Down = 1, Up = 2, Click = 3 } }
+            map.overlayFrames = { { ActiveTexture = { IsShown = function() return false end }, SetActive = function() end } }
+        """)
+        code = WORLDMAP[WORLDMAP.index("-- Blizzard's map-pin button (#324)"):WORLDMAP.index("-- one part of the setup")]
+        self.lua.execute(code + "\n_G.OnCanvasClick = OnCanvasClick\n")
+
+    def test_ctrl_click_drops_a_pin(self):
+        self.lua.execute("ctrl = true assert(OnCanvasClick(true, 'LeftButton') == true)")
+        self.assertEqual((self.lua.eval("dropped"), self.lua.eval("#glided")), (1, 0))
+
+    def test_alt_click_on_the_map_is_a_plain_click(self):
+        self.lua.execute("alt = true assert(OnCanvasClick(true, 'LeftButton') == true)")
+        self.assertEqual((self.lua.eval("dropped"), self.lua.eval("glided[1]")), (0, 4))     # (into the zone)
+
+    def test_right_click_zooms_out(self):
+        self.lua.execute("assert(OnCanvasClick(true, 'RightButton') == true)")
+        self.assertEqual((self.lua.eval("dropped"), self.lua.eval("glided[1]")), (0, 0.5))
+        self.lua.execute("mod.db.rightClickOut = false assert(OnCanvasClick(true, 'RightButton') == false)")
+        self.assertEqual(self.lua.eval("#glided"), 1)
+
+    def test_map_pin_clicks(self):
+        # (Pins.lua: Ctrl- or Alt-click deletes it, Shift-click puts it in chat, a click opens its card)
+        click = PINS[PINS.index("local function PinClick(self)"):PINS.index("function mod.RefreshPins()")]
+        lua = LuaRuntime(unpack_returned_tuples=True)
+        lua.execute("""
+            ctrl, alt, chat, dropped, edited, linked = false, false, false, 0, 0, 0
+            function IsControlKeyDown() return ctrl end
+            function IsAltKeyDown() return alt end
+            function GameTooltip_Hide() end
+            function Drop() dropped = dropped + 1 end
+            function Chatting() return chat end
+            function ChatLink() linked = linked + 1 end
+            function Edit() edited = edited + 1 end
+            mod = { RefreshPins = function() end }
+        """ + click + "\n_G.PinClick = PinClick\n")
+        lua.execute("PinClick({ data = {} }) chat = true PinClick({ data = {} }) chat = false ctrl = true PinClick({ data = {} }) "
+                    "ctrl = false alt = true PinClick({ data = {} })")
+        self.assertEqual((lua.eval("edited"), lua.eval("linked"), lua.eval("dropped")), (1, 1, 2))
+
+    def test_the_tour_adds_no_click(self):
+        for name in ("IsControlKeyDown", "IsAltKeyDown", "IsShiftKeyDown", "IsModifiedClick", "OnClick", "OnMouseUp",
+                     "OnMouseDown", "AddCanvasClickHandler", "HookScript", "SetScript"):
+            self.assertNotIn(name, TOUR, "Tour.lua: " + name)
 
 
 if __name__ == "__main__":
