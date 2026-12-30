@@ -645,5 +645,12 @@
  "Highlight quest in log on click": "Resaltar la misión en el registro al hacer clic",
  "A click on a quest's icon on the map also tracks the quest if it isn't tracked, as the game's own quest icons do, so it's selected in the quest log. For addons that track only your zone's quests (Quest Pin). Turn it off if your tracked quests stop updating in fights.": "Un clic en el icono de una misión en el mapa también la sigue si aún no la sigues, como hacen los iconos de misión del propio juego, y así queda seleccionada en el registro de misiones. Para addons que solo siguen las misiones de tu zona (Quest Pin). Desactívalo si tus misiones seguidas dejan de actualizarse en combate.",
  "Widen the window for the quest log": "Ensanchar la ventana para el registro de misiones",
- "While the quest log is open, the windowed map grows by its width, so the map keeps its size. Off: the window keeps the size you set, and the map makes room for the log.": "Mientras el registro de misiones está abierto, el mapa en ventana se ensancha lo que mide el registro, y el mapa conserva su tamaño. Desactivado: la ventana conserva el tamaño que le diste y el mapa deja sitio al registro."
+ "While the quest log is open, the windowed map grows by its width, so the map keeps its size. Off: the window keeps the size you set, and the map makes room for the log.": "Mientras el registro de misiones está abierto, el mapa en ventana se ensancha lo que mide el registro, y el mapa conserva su tamaño. Desactivado: la ventana conserva el tamaño que le diste y el mapa deja sitio al registro.",
+ "Resume tour": "Reanudar ruta",
+ "Follow in order": "Seguir en orden",
+ "Follow every pin, one after another in the list's order: each is the waypoint (and TomTom's arrow, if you use it) until you reach it, then the next. Click again to stop.": "Sigue cada marca, una tras otra en el orden de la lista: cada una es el punto de ruta (y la flecha de TomTom, si lo usas) hasta que llegas a ella, y luego la siguiente. Vuelve a hacer clic para parar.",
+ "Tour done.": "Ruta terminada.",
+ "Tour done (skipped: %d).": "Ruta terminada (omitidas: %d).",
+ "Skipped: %s. On to the next stop.": "Omitida: %s. A la siguiente parada.",
+ "Tour paused: TomTom's arrow is on another waypoint. Resume it from the map's menu.": "Ruta en pausa: la flecha de TomTom apunta a otro punto de ruta. Reanúdala desde el menú del mapa."
 }

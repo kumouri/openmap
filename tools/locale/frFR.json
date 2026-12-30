@@ -645,5 +645,12 @@
  "Highlight quest in log on click": "Mettre la quête en évidence dans le journal au clic",
  "A click on a quest's icon on the map also tracks the quest if it isn't tracked, as the game's own quest icons do, so it's selected in the quest log. For addons that track only your zone's quests (Quest Pin). Turn it off if your tracked quests stop updating in fights.": "Un clic sur l'icône d'une quête sur la carte suit aussi la quête si elle ne l'est pas encore, comme le font les icônes de quête du jeu ; elle est ainsi sélectionnée dans le journal des quêtes. Pour les addons qui ne suivent que les quêtes de votre zone (Quest Pin). Désactivez-le si vos quêtes suivies ne se mettent plus à jour en combat.",
  "Widen the window for the quest log": "Élargir la fenêtre pour le journal de quêtes",
- "While the quest log is open, the windowed map grows by its width, so the map keeps its size. Off: the window keeps the size you set, and the map makes room for the log.": "Tant que le journal de quêtes est ouvert, la carte fenêtrée s'élargit de sa largeur, et la carte garde sa taille. Désactivé : la fenêtre garde la taille que vous lui avez donnée, et la carte fait de la place au journal."
+ "While the quest log is open, the windowed map grows by its width, so the map keeps its size. Off: the window keeps the size you set, and the map makes room for the log.": "Tant que le journal de quêtes est ouvert, la carte fenêtrée s'élargit de sa largeur, et la carte garde sa taille. Désactivé : la fenêtre garde la taille que vous lui avez donnée, et la carte fait de la place au journal.",
+ "Resume tour": "Reprendre la tournée",
+ "Follow in order": "Suivre dans l'ordre",
+ "Follow every pin, one after another in the list's order: each is the waypoint (and TomTom's arrow, if you use it) until you reach it, then the next. Click again to stop.": "Suit chaque repère, l'un après l'autre dans l'ordre de la liste : chacun est le point de passage (et la flèche de TomTom, si vous l'utilisez) jusqu'à ce que vous l'atteigniez, puis le suivant. Cliquez à nouveau pour arrêter.",
+ "Tour done.": "Tournée terminée.",
+ "Tour done (skipped: %d).": "Tournée terminée (étapes passées : %d).",
+ "Skipped: %s. On to the next stop.": "Étape passée : %s. Direction la suivante.",
+ "Tour paused: TomTom's arrow is on another waypoint. Resume it from the map's menu.": "Tournée en pause : la flèche de TomTom indique un autre point de passage. Reprenez-la depuis le menu de la carte."
 }

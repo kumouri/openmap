@@ -4,7 +4,8 @@
 local _, ns = ...
 
 ns.MapChangelog = {
-	{ version = "Unreleased", date = "", heads = { [1] = "Fixed", }, items = {
+	{ version = "Unreleased", date = "", heads = { [1] = "New", [2] = "Fixed", }, items = {
+		"|cff6e2c0aFollow your map pins in order|r: the Pins list's Follow in order makes each pin the waypoint in turn, in the list's order, and goes on to the next as you reach it (with TomTom, its arrow points at one pin at a time). Remove the pin's waypoint in TomTom to skip it; point TomTom's arrow somewhere else and it pauses, with Resume tour in the map's menu. It carries on after a /reload or a logout, and waits while you fight or fly.",
 		"|cff6e2c0aShow places to explore asks the Explore achievement first|r: a place whose achievement criterion this character has done is no longer listed, even where the map's own record of what's explored still shows it. A criterion done by another of your characters, or one of an achievement another character earned, doesn't count. Where the achievement doesn't say, the map decides, as before.",
 	} },
 	{ version = "v0.8.19.2", date = "2026-12-16", heads = { [1] = "Fixed", }, items = {

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### New
+
+- **Follow your map pins in order**: the Pins list's Follow in order makes each pin the waypoint in turn, in the
+  list's order, and goes on to the next as you reach it (with TomTom, its arrow points at one pin at a time). Remove
+  the pin's waypoint in TomTom to skip it; point TomTom's arrow somewhere else and it pauses, with Resume tour in the
+  map's menu. It carries on after a `/reload` or a logout, and waits while you fight or fly.
+
 ### Fixed
 
 - **Show places to explore asks the Explore achievement first**: a place whose achievement criterion this

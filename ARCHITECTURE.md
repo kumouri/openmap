@@ -286,7 +286,7 @@ Fed the view (centre, half extents, zoom) on every pan and zoom (`S.SetView`):
   window only while OpenMap is off), from the button in the map's bottom-left corner, in the map
   window's own frame: search, the actions (find me, map pins, the quest log beside the map,
   report a problem, options), the checklist with an icon each (and Questie's own map-icon setting)
-  in three tabs (on the map, the look, the rest; the sliders on the look's), in the game's own
+  in three tabs (on the map, the look, the rest; the sliders on the look's; a paused tour's Resume tour first on the map's), in the game's own
   settings controls where the client has them (its tabs, checkboxes, sliders with arrows). A star on an action or a setting puts it on the
   bar beside the OpenMap button (favourites); an arrow beside the button folds that row away. With
   none starred, Find me, Drop a pin and the Quill are put there once (`trayStarted`). With
@@ -321,7 +321,38 @@ Fed the view (centre, half extents, zoom) on every pan and zoom (`S.SetView`):
 - `Pins.lua`: map pins (Ctrl-click), any number, each with a note and a colour, kept per account;
   a pin's card (follow it through Nav.lua, share, delete), the Pins list, sharing as addon messages
   (prefix `OpenMap`: whoever gets them is asked first; notes plain text, cut short) or a code to
-  paste (`OMPINS1:`).
+  paste (`OMPINS1:`). The list's Follow in order puts every pin in the tour (`Tour.lua`) as a `point`
+  stop, in the list's order, and starts it; a pin deleted meanwhile is passed over (`mod.TourDropPin`).
+- `Tour.lua`: the tour, an ordered list of stops followed one at a time, kept per character
+  (`OpenMapCharDB.worldmap.tour`: `{ stops, index, running, paused, skipped, info }`) through `/reload`
+  and logout. Nothing is made and no event handled until one is started. A stop is `{ kind, map, x, y,
+  title, yards, piece, warn, pin }`, with `done` ("done" or "skipped") once passed; `explore` is done
+  when `mod.ExploreDone(map, piece)` says so (Explore.lua's, where the client has it), wherever you are;
+  `travel` at its `yards`; `point` at TomTom's arrival distance (`TomTom.profile.arrow.arrival`, else
+  15). With TomTom (and "TomTom waypoint too" on) the stop in hand is TomTom's only waypoint of ours
+  (`AddWaypoint` with `persistent = false`, not `SetCustomWaypoint`, whose arguments are positional in
+  some TomToms; `crazy`, `silent`,
+  `cleardistance = 0`, `arrivaldistance` its yards, a distance callback there added to TomTom's
+  defaults), and `arrow.setclosest` is held off (`SuppressFeature("OpenMap", ...)`) while it runs, let
+  go (`ReleaseFeature`) as it pauses, stops or ends. TomTom's `WaypointRemoved` for our stop skips it
+  (kept in `skipped` for a re-plan); `ArrowTargetChanged` to another waypoint pauses it, and the menu's
+  On the map tab then starts with Resume tour (`mod.TourMenuRow`, Panel.lua). Without TomTom: Nav.lua's
+  `TrackPoint`, and a distance check on zone changes and every 3 s while it runs. Nothing moves on in a
+  fight or on a flight (`UnitOnTaxi`): reached in a fight counts as the fight ends; flown over doesn't, and
+  where you land is checked. The stop in hand goes back into TomTom at `PLAYER_ENTERING_WORLD` after a
+  login. Explore stops are checked on `MAP_EXPLORATION_UPDATED`, `CRITERIA_UPDATE` (once a second at
+  most) and the zone changes. For the panel, picker and planner to come:
+  - `mod.TourSet(stops, info)`: the whole list (stops checked and copied; `info` plain values kept with
+    it, e.g. `{ from = "pins" }`), replacing the one before and its skipped places; a tour running goes on
+    with the new list. Returns how many stops it took.
+  - `mod.TourAdd(stop)`: one at the end (a tour of it alone if there's none); its index, or nil.
+  - `mod.TourStart()`, `mod.TourPause()`, `mod.TourResume()`, `mod.TourStop(forget)` (the list kept
+    unless `forget`), `mod.TourSkip()` (at once, the player's own): each true if it did something.
+  - `mod.TourState()`: `{ stops, index, current, running, paused, skipped, info }` or nil; read only.
+  - `mod.tourHooks`: functions called `fn(why)` after each change ("set", "add", "start", "next",
+    "skip", "pause", "resume", "stop", "end"), for a panel to redraw; Pins.lua's list is one.
+  In both tocs: the queue and Follow in order are the client's own; only `explore` stops need
+  Forever's Explore.lua.
 - `Friends.lua`: friends and guild members online, by zone (a badge each, from the friends lists and
   the guild roster), or as a class-coloured dot for those who share where they are: addon messages
   (prefix `OpenMapLoc`, every few seconds while moving) to the guild and to friends found to use

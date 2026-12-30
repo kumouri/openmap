@@ -645,5 +645,12 @@
  "Highlight quest in log on click": "點擊時在任務日誌中醒目標示任務",
  "A click on a quest's icon on the map also tracks the quest if it isn't tracked, as the game's own quest icons do, so it's selected in the quest log. For addons that track only your zone's quests (Quest Pin). Turn it off if your tracked quests stop updating in fights.": "在地圖上點擊任務圖示時，如果該任務尚未被追蹤，也會像遊戲內建的任務圖示一樣追蹤它，使其在任務日誌中被選取。適用於只追蹤目前區域任務的插件（Quest Pin）。如果追蹤的任務在戰鬥中停止更新，請關閉此項。",
  "Widen the window for the quest log": "為任務日誌加寬視窗",
- "While the quest log is open, the windowed map grows by its width, so the map keeps its size. Off: the window keeps the size you set, and the map makes room for the log.": "任務日誌開啟時，視窗地圖加寬日誌的寬度，地圖保持原大小。關閉：視窗保持你設定的大小，地圖為任務日誌讓出空間。"
+ "While the quest log is open, the windowed map grows by its width, so the map keeps its size. Off: the window keeps the size you set, and the map makes room for the log.": "任務日誌開啟時，視窗地圖加寬日誌的寬度，地圖保持原大小。關閉：視窗保持你設定的大小，地圖為任務日誌讓出空間。",
+ "Resume tour": "繼續路線",
+ "Follow in order": "依序追蹤",
+ "Follow every pin, one after another in the list's order: each is the waypoint (and TomTom's arrow, if you use it) until you reach it, then the next. Click again to stop.": "依清單順序逐一追蹤每個標記：每個標記都會成為路徑點（若你使用 TomTom，也包括 TomTom 的箭頭），直到你抵達為止，接著是下一個。再次點擊即可停止。",
+ "Tour done.": "路線已完成。",
+ "Tour done (skipped: %d).": "路線已完成（略過：%d）。",
+ "Skipped: %s. On to the next stop.": "已略過：%s。前往下一站。",
+ "Tour paused: TomTom's arrow is on another waypoint. Resume it from the map's menu.": "路線已暫停：TomTom 的箭頭指向了另一個路徑點。可在地圖選單中繼續。"
 }
