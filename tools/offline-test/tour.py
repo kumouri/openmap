@@ -558,5 +558,32 @@ class FollowInOrderTests(Base):
         self.assertFalse(self.eval("PinsTour()"))
 
 
+class KeptTests(Base):
+    """what a caller keeps with the tour (its info): plain values, and tables of them one level deep"""
+
+    def test_info_kept_as_saved(self):
+        self.run_lua("""
+            mod.TourSet({ { kind = 'point', map = 1429, x = 0.1, y = 0.1 } },
+                { from = 'explore', scope = 'all', maps = { [1429] = true, [1436] = true }, singles = { '1411:f' },
+                  deep = { { 1 } }, fn = print, odd = { a = print } })
+        """)
+        info = self.eval("mod.TourState().info")
+        self.assertEqual((info["from"], info.scope, info.maps[1429], info.maps[1436], info.singles[1]),
+                         ("explore", "all", True, True, "1411:f"))
+        self.assertIsNone(info.fn)
+        self.assertEqual(self.eval("next(mod.TourState().info.deep)"), None)     # (a table in it: left out)
+        self.assertEqual(self.eval("next(mod.TourState().info.odd)"), None)
+        self.run_lua("Reload()")
+        self.assertTrue(self.eval("mod.TourState().info.maps[1436]"))
+
+    def test_add_with_info_replaces_it(self):
+        self.run_lua("mod.TourSet({ { kind = 'point', map = 1429, x = 0.1, y = 0.1 } }, { from = 'pins' })")
+        self.run_lua("mod.TourAdd({ kind = 'point', map = 1429, x = 0.2, y = 0.2 })")
+        self.assertEqual(self.eval("mod.TourState().info['from']"), "pins")
+        self.run_lua("mod.TourAdd({ kind = 'point', map = 1429, x = 0.3, y = 0.3 }, { from = 'explore', singles = { 'x' } })")
+        self.assertEqual((self.eval("mod.TourState().info['from']"), self.eval("mod.TourState().info.singles[1]")), ("explore", "x"))
+        self.assertEqual(self.eval("#mod.TourState().stops"), 3)
+
+
 if __name__ == "__main__":
     unittest.main()

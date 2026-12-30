@@ -342,10 +342,12 @@ Fed the view (centre, half extents, zoom) on every pan and zoom (`S.SetView`):
   where you land is checked. The stop in hand goes back into TomTom at `PLAYER_ENTERING_WORLD` after a
   login. Explore stops are checked on `MAP_EXPLORATION_UPDATED`, `CRITERIA_UPDATE` (once a second at
   most) and the zone changes. For the panel, picker and planner to come:
-  - `mod.TourSet(stops, info)`: the whole list (stops checked and copied; `info` plain values kept with
-    it, e.g. `{ from = "pins" }`), replacing the one before and its skipped places; a tour running goes on
-    with the new list. Returns how many stops it took.
-  - `mod.TourAdd(stop)`: one at the end (a tour of it alone if there's none); its index, or nil.
+  - `mod.TourSet(stops, info)`: the whole list (stops checked and copied; `info` kept with it as it's
+    saved: plain values, and tables of plain values one level deep, e.g. `{ from = "pins" }` or the
+    picker's `maps = { [mapID] = true }`), replacing the one before and its skipped places; a tour running
+    goes on with the new list. Returns how many stops it took.
+  - `mod.TourAdd(stop, info)`: one at the end (a tour of it alone if there's none); `info`, if given,
+    replaces the tour's (as TourSet keeps it). Its index, or nil.
   - `mod.TourStart()`, `mod.TourPause()`, `mod.TourResume()`, `mod.TourStop(forget)` (the list kept
     unless `forget`), `mod.TourSkip()` (at once, the player's own): each true if it did something.
   - `mod.TourState()`: `{ stops, index, current, running, paused, skipped, info }` or nil; read only.
