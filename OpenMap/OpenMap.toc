@@ -78,6 +78,7 @@ Data\Forever\ZoneArt.lua
 Data\Forever\Fog.lua
 Data\Forever\Chart.lua
 Data\Forever\Explore.lua
+Data\Forever\ExploreCriteria.lua
 Data\Forever\Changelog.lua
 
 # The map
