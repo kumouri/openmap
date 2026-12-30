@@ -707,5 +707,22 @@
  "Plan a new exploration tour: the zones it goes through.": "Планирует новый маршрут исследования: зоны, через которые он пройдёт.",
  "skipped": "пропущено",
  "Resume": "Продолжить",
- "Start": "Начать"
+ "Start": "Начать",
+ "%d places": "мест: %d",
+ "1 place": "мест: 1",
+ "Fly from %s to %s": "Летите из %s в %s",
+ "Fly to %s, then %s: %s": "Летите в %s, затем %s: %s",
+ "Learn the flight path at %s": "Узнайте маршрут полёта: %s",
+ "Learn the flight path at %s, then %s: %s": "Узнайте маршрут полёта (%s), затем %s: %s",
+ "No places left to explore.": "Неисследованных мест не осталось.",
+ "Off the planned route: the tour is planned again from where you are.": "Вы сошли с намеченного пути: маршрут прокладывается заново от того места, где вы находитесь.",
+ "Start in %s: %s": "Начните с зоны %s: %s",
+ "Take the boat at %s to %s": "Сядьте на корабль (%s) до %s",
+ "Take the boat to %s, then %s: %s": "Плывите на корабле до %s, затем %s: %s",
+ "Take the zeppelin at %s to %s": "Сядьте на дирижабль (%s) до %s",
+ "Take the zeppelin to %s, then %s: %s": "Летите на дирижабле до %s, затем %s: %s",
+ "Through %s, level %d-%d": "Через %s, уровень %d-%d",
+ "Use your hearthstone": "Используйте камень возвращения",
+ "Use your hearthstone, then %s: %s": "Используйте камень возвращения, затем %s: %s",
+ "Walk to %s: %s": "Идите в зону %s: %s"
 }

@@ -345,7 +345,7 @@ Fed the view (centre, half extents, zoom) on every pan and zoom (`S.SetView`):
   fight or on a flight (`UnitOnTaxi`): reached in a fight counts as the fight ends; flown over doesn't, and
   where you land is checked. The stop in hand goes back into TomTom at `PLAYER_ENTERING_WORLD` after a
   login. Explore stops are checked on `MAP_EXPLORATION_UPDATED`, `CRITERIA_UPDATE` (once a second at
-  most) and the zone changes. For the panel, picker and planner to come:
+  most) and the zone changes. For the picker (`TourPicker.lua`) and the planner (`TourPlan.lua`):
   - `mod.TourSet(stops, info)`: the whole list (stops checked and copied; `info` kept with it as it's
     saved: plain values, and tables of plain values one level deep, e.g. `{ from = "pins" }` or the
     picker's `maps = { [mapID] = true }`), replacing the one before and its skipped places; a tour running
@@ -359,6 +359,28 @@ Fed the view (centre, half extents, zoom) on every pan and zoom (`S.SetView`):
     "skip", "pause", "resume", "stop", "end"), for a panel to redraw; Pins.lua's list is one.
   In both tocs: the queue and Follow in order are the client's own; only `explore` stops need
   Forever's Explore.lua.
+- `TourPlan.lua`: the tour's planner (WoW Forever's toc only): an order for places to explore and the
+  travel between them, as Tour.lua's stops, by estimated seconds. A leg is the cheapest of walking (the
+  straight line times 1.3, at your mounted run speed or 7 yd/s), flying between learned flight masters
+  (Flights.lua's `mod.FlightsLearned`, `mod.FlightLegTime`), your faction's boats and zeppelins (Places.lua's
+  docks and sailings, Routes.lua's `mod.SailingFaction`; 90 s waiting) and, once a plan where it saves 5
+  minutes, the hearthstone off cooldown to your bind point (the inn Nav.lua noted as you bound, else
+  `GetBindLocation`'s innkeeper in Questie's database, Townsfolk.lua's `mod.TownsfolkDB`; neither: not used).
+  An unlearned flight master within a minute of a walk is learned on the way. No mage portals. Ordered on
+  three levels (the continents: yours, then one crossing; a continent's zones; a zone's places), each by
+  nearest neighbour, then 2-opt and Or-opt; ties to the first, so the same places give the same plan. A
+  `travel` stop goes before each flight, sailing, hearthstone and flight master to learn; a leg whose walked
+  or sailed ground is in a zone more than 3 levels above yours warns on its stop (levels never change the
+  order). It runs as a coroutine, about 4 ms a frame, never in a fight. Nothing is made and no event handled
+  until a plan is asked for, or while an explore tour (`info.from == "explore"`) runs, when it re-plans: a
+  place explored before its turn, that zone; landing off the plan after a flight, or 300 yards off it for 20
+  s (a check every 5 s), the rest of the continent from where you are.
+  - `mod.TourPlan(places, opts, done)`: a plan through Explore.lua's `mod.ExplorePlaces` entries from where
+    you stand (or `opts.from`, `{ mapID, x, y }`); `done(stops, overview)` once, `overview` `{ first, zones =
+    { { mapID, places } }, places, seconds, warnings }`. Returns a handle with `:Cancel()`.
+  - `mod.TourReplan()`: the running explore tour's rest planned again from you, its skipped places and the
+    ones of its scope (`info.scope`, `info.maps` as a string of map ids: Tour.lua keeps only plain values)
+    brought back; false if there's none.
 - `TourPicker.lua` (WoW Forever's toc only): the exploration tour's zone picker, its list of stops, and
   Shift-click on a place to explore. Nothing is made or handled until one of its windows opens or a tour
   starts here. The picker (the menu's "Plan an exploration tour", after Show places to explore; the list's

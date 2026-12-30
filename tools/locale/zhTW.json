@@ -707,5 +707,22 @@
  "Plan a new exploration tour: the zones it goes through.": "規劃新的探索路線：選擇它經過的區域。",
  "skipped": "已略過",
  "Resume": "繼續",
- "Start": "開始"
+ "Start": "開始",
+ "%d places": "%d 個地點",
+ "1 place": "1 個地點",
+ "Fly from %s to %s": "從%s飛往%s",
+ "Fly to %s, then %s: %s": "飛往%s，然後前往%s：%s",
+ "Learn the flight path at %s": "學會%s的飛行路線",
+ "Learn the flight path at %s, then %s: %s": "學會%s的飛行路線，然後前往%s：%s",
+ "No places left to explore.": "沒有剩餘待探索的地點。",
+ "Off the planned route: the tour is planned again from where you are.": "已偏離計劃路線：將從你所在的位置重新規劃路線。",
+ "Start in %s: %s": "從%s開始：%s",
+ "Take the boat at %s to %s": "在%s搭船前往%s",
+ "Take the boat to %s, then %s: %s": "搭船前往%s，然後前往%s：%s",
+ "Take the zeppelin at %s to %s": "在%s搭飛艇前往%s",
+ "Take the zeppelin to %s, then %s: %s": "搭飛艇前往%s，然後前往%s：%s",
+ "Through %s, level %d-%d": "途經%s，等級%d-%d",
+ "Use your hearthstone": "使用你的爐石",
+ "Use your hearthstone, then %s: %s": "使用你的爐石，然後前往%s：%s",
+ "Walk to %s: %s": "步行前往%s：%s"
 }

@@ -208,6 +208,8 @@ local function Questie()
 	local ok2, zones = pcall(loader.ImportModule, loader, "ZoneDB")
 	if ok and ok2 and db and db.NPCPointers and db.QueryNPCSingle and zones then return db, zones end
 end
+-- (the tour's planner, TourPlan.lua, finds your bind point's innkeeper in it: read only)
+mod.TownsfolkDB = Questie
 
 -- An NPC that walks about (Girl with Puppies round Orgrimmar) has every point of its path among its
 -- spawns: past WANDER of them in one zone, one pin, at the spawn nearest the middle of them all

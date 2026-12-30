@@ -707,5 +707,22 @@
  "Plan a new exploration tour: the zones it goes through.": "새 탐험 여정을 계획합니다: 지나갈 지역을 고릅니다.",
  "skipped": "건너뜀",
  "Resume": "재개",
- "Start": "시작"
+ "Start": "시작",
+ "%d places": "%d곳",
+ "1 place": "1곳",
+ "Fly from %s to %s": "%s에서 %s(으)로 비행",
+ "Fly to %s, then %s: %s": "%s(으)로 비행한 뒤 %s: %s",
+ "Learn the flight path at %s": "%s 비행 경로 배우기",
+ "Learn the flight path at %s, then %s: %s": "%s 비행 경로를 배운 뒤 %s: %s",
+ "No places left to explore.": "탐험할 곳이 남아 있지 않습니다.",
+ "Off the planned route: the tour is planned again from where you are.": "계획한 경로에서 벗어났습니다. 지금 위치에서 여정을 다시 계획합니다.",
+ "Start in %s: %s": "%s에서 시작: %s",
+ "Take the boat at %s to %s": "%s에서 %s행 배 타기",
+ "Take the boat to %s, then %s: %s": "%s행 배를 탄 뒤 %s: %s",
+ "Take the zeppelin at %s to %s": "%s에서 %s행 비행선 타기",
+ "Take the zeppelin to %s, then %s: %s": "%s행 비행선을 탄 뒤 %s: %s",
+ "Through %s, level %d-%d": "%s 통과, 레벨 %d-%d",
+ "Use your hearthstone": "귀환석 사용",
+ "Use your hearthstone, then %s: %s": "귀환석을 사용한 뒤 %s: %s",
+ "Walk to %s: %s": "%s(으)로 걸어가기: %s"
 }

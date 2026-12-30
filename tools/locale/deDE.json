@@ -707,5 +707,22 @@
  "Plan a new exploration tour: the zones it goes through.": "Plant eine neue Erkundungstour: die Zonen, durch die sie führt.",
  "skipped": "übersprungen",
  "Resume": "Fortsetzen",
- "Start": "Starten"
+ "Start": "Starten",
+ "%d places": "%d Orte",
+ "1 place": "1 Ort",
+ "Fly from %s to %s": "Fliegt von %s nach %s",
+ "Fly to %s, then %s: %s": "Fliegt nach %s, dann %s: %s",
+ "Learn the flight path at %s": "Flugroute in %s erlernen",
+ "Learn the flight path at %s, then %s: %s": "Flugroute in %s erlernen, dann %s: %s",
+ "No places left to explore.": "Keine Orte mehr zu erkunden.",
+ "Off the planned route: the tour is planned again from where you are.": "Abseits der geplanten Route: Die Tour wird von Eurem Standort aus neu geplant.",
+ "Start in %s: %s": "Beginnt in %s: %s",
+ "Take the boat at %s to %s": "Nehmt das Schiff in %s nach %s",
+ "Take the boat to %s, then %s: %s": "Nehmt das Schiff nach %s, dann %s: %s",
+ "Take the zeppelin at %s to %s": "Nehmt den Zeppelin in %s nach %s",
+ "Take the zeppelin to %s, then %s: %s": "Nehmt den Zeppelin nach %s, dann %s: %s",
+ "Through %s, level %d-%d": "Durch %s, Stufe %d-%d",
+ "Use your hearthstone": "Benutzt Euren Ruhestein",
+ "Use your hearthstone, then %s: %s": "Benutzt Euren Ruhestein, dann %s: %s",
+ "Walk to %s: %s": "Geht nach %s: %s"
 }

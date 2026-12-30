@@ -173,6 +173,13 @@ steps = L.eval("""function(ns, scenario)
                 OpenMapTourPicker.clear:GetScript("OnClick")()
                 m.TourPickStart("all")
                 RunTimers(2)
+                -- (planned by TourPlan.lua where it's loaded, else the picker's own order: a tour either way)
+                local st = m.TourState and m.TourState()
+                if not (st and st.info and st.info.from == "explore" and #st.stops > 0) then
+                    ERRORS[#ERRORS + 1] = "tour picker: Start tour set no tour of places to explore"
+                elseif m.TourPlan and not st.info.seconds then
+                    ERRORS[#ERRORS + 1] = "tour picker: the tour wasn't the planner's (no estimate in its info)"
+                end
                 for _, b in ipairs({ "pause", "pause", "skip", "replan", "stop" }) do OpenMapTour[b]:GetScript("OnClick")() end
                 m:ToggleTourList(false)
                 m:ToggleTourPicker(false)

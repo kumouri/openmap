@@ -48,6 +48,8 @@ local function Faction(sail)
 	if NEUTRAL[sail[2]] then return "Neutral" end
 	return "Alliance"
 end
+-- (the tour's planner, TourPlan.lua, takes only your faction's: a sailing's or a dock's { kind, route, ... })
+mod.SailingFaction = Faction
 
 -- the whole way as world points, a sea crossing between pieces bridged by a bowed arc;
 -- none if a piece's continent can't be placed (half a route would stop out at sea)
