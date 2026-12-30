@@ -1,4 +1,4 @@
-# Exploration tour: spec (draft, not built)
+# Exploration tour: spec (ruled 2026-12-30, being built)
 
 The request is for something on WoW Forever that does four things:
 
@@ -11,8 +11,8 @@ The request is for something on WoW Forever that does four things:
    you get within some number of yards of the current one.
 
 This document answers two things: what already exists, and what TomTom itself can do. It then
-specs the missing parts as an extension of OpenMap's "Show places to explore". The decisions that
-belong to the maintainer are the numbered questions at the end. **Nothing here is built.**
+specs the missing parts as an extension of OpenMap's "Show places to explore". The maintainer ruled
+on all ten questions on 2026-12-30 (section 4), and section 3 is the build plan they lead to.
 
 ## 1. What exists already
 
@@ -31,8 +31,9 @@ Checked 2026-12-30. "Pushed" is the last push to GitHub. CurseForge dates are th
 **Missing:** the names painted on the map (today they're on hover only), clicking a place, any
 route, and any queue.
 
-Upstream (openmap-world/openmap, v0.8.19.2) is 93 commits ahead of this fork's `main`. Upstream's
-`Explore.lua` counts a zone as explored once its achievement is earned (#602). Upstream also has
+This fork's `main` was 93 commits behind upstream (openmap-world/openmap, v0.8.19.2), and was
+brought level with it on 2026-12-30. Upstream's `Explore.lua` counts a zone as explored once its
+achievement is earned (#602). Upstream also has
 open bugs about places that stay listed after you've explored them (#611, #794, #832, #843 and
 #863, among others): places the map-texture test, which decides "explored" today, still calls
 unexplored. Section 3.1 asks the achievement criteria first.
@@ -125,257 +126,268 @@ Two existing addons already do a general ordered queue on Forever: AzerothWaypoi
 GPL-3.0) and Waypoint Tracker (its own arrow, MIT). Installing AzerothWaypoint answers the TomTom
 question today, without any new code.
 
-## 3. The build (if it's a module of OpenMap)
+## 3. The build plan
 
-It extends `Map/Explore.lua`. The tour and queue are a new `Map/Tour.lua`. Forever only, like
-Explore.lua today: a client without `Data/Forever/Explore.lua` gets no option and nothing drawn.
+The rulings in section 4 settle the shape. It's a module of OpenMap: "Show places to explore"
+(`Map/Explore.lua`) is extended, and the tour and its queue are a new `Map/Tour.lua`. It's Forever
+only, like Explore.lua today: a client without `Data/Forever/Explore.lua` gets no option and nothing
+drawn. Each phase is its own branch on top of upstream `main` and its own draft PR in this fork.
+Where a phase needs an earlier one, it's stacked on it. How the PRs go upstream is being arranged
+with upstream's maintainer, so nothing is opened there yet (question 2).
 
-### 3.1 Data: achievement, criterion, piece, place
+| Phase | Branch | Needs | What it holds |
+|---|---|---|---|
+| A. Data | `feat/explore-criteria` | upstream `main` | Each piece's criteria ID, written by `explore.py`; "explored" asks the criterion first (3.1). Then the places: one list of the places left, for the overlay and the tour |
+| B. Names | `feat/explore-names` | upstream `main` | Each place's name beside its pin on the overlay (3.2) |
+| C. Queue | `feat/tour-queue` | A | `Map/Tour.lua`: the queue in TomTom, one stop at a time, and the Pins list's "Follow in order" (3.4) |
+| D. Picker | `feat/tour-picker` | C | The zone picker, its scopes and "Select All Unexplored", and Shift-click to add a place (3.3, 3.5) |
+| E. Planner | `feat/tour-planner` | D | The travel graph, the three-level planner, where to start, and the level warnings (3.6) |
+
+B stands alone: it touches only the overlay's drawing. C doesn't use A's code, but D needs both,
+and a stack is one line, so C sits on A.
+
+### 3.1 Data: achievement, criterion, piece (phase A)
 
 The chain is achievement → criterion → overlay piece → areas → where to go. `explore.py`
 already walks it (CriteriaTree → Criteria type 43 → WorldMapOverlay → AreaID_0..3 → map chunks).
-Add one thing to it: each piece's **criteria ID**, written as a sixth field of
-`pieces[art][key]`. Its first lines and its header in Explore.lua say what it holds; regenerate
-the file rather than edit it.
+It now also writes each piece's **criteria ID**, into its own generated file,
+`Data/Forever/ExploreCriteria.lua` (`ns.MapExploreCriteria[art]["w:h:x:y"] = criteriaID`).
+It's a separate file because `Explore.lua` is rebuilt from both continents' terrain, while the
+criteria need only four small tables. `explore.py --criteria-only` writes just this file. A full
+run writes both.
 
 At run time, a piece is explored when, in this order:
 
-1. **The criterion is complete for this character.** Use `GetAchievementCriteriaInfoByID(ach,
-   criteriaID)`, else `GetAchievementCriteriaInfo(ach, i)` with the asset matched. The `completed`
-   return counts only when the character name it returns is this character's or empty.
-   Achievements are the account's on retail, and another character's progress says nothing
-   about this one's map.
+1. **The criterion is complete for this character.** Ask `GetAchievementCriteriaInfoByID(ach,
+   criteriaID)`, else `GetAchievementCriteriaInfo(ach, i)` with the criteria ID matched (its 10th
+   return). Its `completed` counts only when the character name it returns (6th) is empty or this
+   character's, and not when the zone's achievement says another character earned it
+   (`completed` with `wasEarnedByMe` false). In that case the criteria are the account's, not this
+   character's. A `false` is never taken as the answer: it falls through to steps 2 and 3, so a
+   criteria API that isn't per character, or isn't updated at all, can hide nothing that today's
+   test would show.
 2. Else the zone's achievement is earned by this character (upstream's `Earned`).
 3. Else today's map test: `GetExploredMapTextures`, then the near match, then
    `GetExploredAreaIDsAtPosition` at the piece's ground.
 
-Step 1 isn't in Forever's generated API docs. Forever's own Legacy Challenges UI calls these
-functions (`blizzard_legacychallenges.lua`), and AllTheThings uses them on Forever. **In game,
-check** that they answer for exploration criteria, that `completed` flips when you explore, and
-whether it's per character. If they don't, steps 2 and 3 are what we have today.
+**What the client says (2026-12-30, a Forever 1.60.1 client, a new level 1 character at Camp
+Narache):** `GetAchievementCriteriaInfo` and `GetAchievementCriteriaInfoByID` exist. Explore
+Mulgore (736) has 14 criteria, each of type 43, and the asset is the WorldMapOverlay ID (208 is
+Windfury Ridge and 200 is Bael'dun Digsite, the same as the build's table). ByID, keyed by the
+criteria ID (Windfury Ridge's is 913), returns the same row. Every row read `completed` false and
+`charName` nil, so whether `completed` is per character is **still to check in game**, with one
+character that has explored a Mulgore place and one that hasn't:
+
+```
+/run for i=1,GetAchievementNumCriteria(736) do local n,_,c,_,_,who=GetAchievementCriteriaInfo(736,i) print(i,n,c,who) end
+```
+
+The order above is safe whichever way that comes out.
 
 Events: `CRITERIA_UPDATE` (throttled to once a second: it fires often), `ACHIEVEMENT_EARNED`,
 plus today's `MAP_EXPLORATION_UPDATED` and `ZONE_CHANGED*`.
 
-### 3.2 The overlay: names on the places
+**The places.** Explore.lua gives the rest of the addon one list: `mod.ExplorePlaces(filter)`
+returns the places left, each `{ mapID, key, x, y, name, ach, indoor }`, and
+`mod.ExploreDone(mapID, key)` answers for one place. The overlay, the picker and the tour all
+read these, so there's one answer to "explored".
+
+### 3.2 The overlay: names on the places (phase B)
 
 - Each unexplored piece keeps its gold outline and gets its **name**, the game's own
-  (`C_Map.GetAreaInfo` of its first area), drawn at the piece's point. The type is a
+  (`C_Map.GetAreaInfo` of its first area), drawn beside its pin. The type is a
   `GameFontNormal`-sized font string in the map's gold, with a dark shadow, like the zone names
-  on Blizzard's map. No new art, and no place the achievement doesn't list (AGENTS.md rule 1).
+  on Blizzard's map. There's no wash inside the outline (question 3), no new art, and no place
+  the achievement doesn't list (AGENTS.md rule 1).
 - Names show from `ZONE_FROM`, as the outlines do. Placement is greedy, biggest piece first: a
-  name that would overlap one already placed waits for a closer zoom. They're pooled with the
-  pins, made per zone in view, and let go with them (`KEEP_LINES`).
-- Tint (question 3): an optional faint gold wash inside the outline. `S.AddPath` draws lines
-  only, so a wash needs the piece's ground as triangles or chunk squares (more regions and more
-  draw cost).
+  name that would overlap one already placed waits for a closer zoom. They're made with the
+  pins, per zone in view, and let go with them (`KEEP_LINES`).
 
-### 3.3 Click a place: waypoint
+### 3.3 Clicks on the map (phases C and D)
 
-- **Left-click** a place's pin or name: `mod.TrackPoint(mapID, x, y, name)`, the same path as a
-  pin. You get the game's waypoint and, when TomTom is on and OpenMap's TomTom option is on,
-  TomTom's arrow. A click anywhere inside an outline does the same: a point-in-polygon test on
-  the zone's decoded loops, only for zones in view, and only when no other pin is under the
-  cursor.
-- **Shift-click** adds it to the tour (3.4). Ctrl-click (drop a pin), Alt-click (clear) and
-  right-click (zoom out) keep their meaning today.
-- An indoor piece (a cave or a building, `indoor = true`) goes to the piece's middle, and its
-  tooltip says it's indoors.
-- When the game says the place is explored, its waypoint goes away (OpenMap clears TomTom's and
-  the game's). That's better than a distance: you explore a place on its edge, often far from
-  its point.
+- **No new left-click** (question 5). Ctrl-click already drops a waypoint that replaces TomTom's,
+  and that stays as it is. So do Alt-click (clear) and right-click (zoom out).
+- **Shift-click** a place's pin, or inside its outline, adds it to the tour (phase D). Inside the
+  outline is a point-in-polygon test on the zone's decoded loops, only for zones in view, and only
+  when no other pin is under the cursor. An indoor piece (a cave or a building, `indoor = true`)
+  goes to the piece's middle, and its tooltip says it's indoors.
+- When the game says a place is explored, its stop is done, wherever you are: you explore a place
+  on its edge, often far from its point.
 
-### 3.4 The queue (`Map/Tour.lua`)
+### 3.4 The queue (`Map/Tour.lua`, phase C)
 
-The queue is a list of stops, saved per character (`OpenMapDB` char): `{ kind, map, x, y, title,
-yards, piece }`. The kinds:
+The queue is a list of stops, saved per character: `{ kind, map, x, y, title, yards, piece, warn }`.
+The kinds:
 
-- `explore`: done when its piece is explored (3.1).
-- `travel`: done at its yards. That's a flight master to fly from, a dock, or a portal.
-- `point`: a plain stop. Done at its yards.
+- `explore`: done when its place is explored (`mod.ExploreDone`).
+- `travel`: done at its yards. That's a flight master to fly from or to learn, a dock, or the
+  hearthstone.
+- `point`: a plain stop, done at TomTom's arrival distance. The Pins list's **"Follow in order"**
+  (question 10) puts its pins in the queue as `point` stops, in the list's order.
 
-One stop at a time goes to TomTom, as in section 2: `setclosest` suppressed while the tour runs,
-and the stop's own distance callback. Without TomTom, the game's waypoint (`TrackPoint`) and a
-zone-change check advance it.
+One stop at a time goes to TomTom, as in section 2: `setclosest` is suppressed while the queue
+runs, and the stop has its own distance callback. Without TomTom, the game's waypoint
+(`TrackPoint`) and a distance check on zone changes advance it.
 
 Also:
 
-- `WaypointRemoved` for our stop: the player removed it; skip it (question 6).
-  `ArrowTargetChanged` to someone else's waypoint pauses the tour, and a "Resume tour" line goes
-  on the menu.
-- Progress survives `/reload` and logout. The stop in hand is put back in TomTom at login.
+- `WaypointRemoved` for our stop means you removed it: it's **skipped**, and the next stop goes
+  in (question 6). Re-plan brings a skipped place back. `ArrowTargetChanged` to someone else's
+  waypoint pauses the queue, and a "Resume tour" line goes on the menu.
+- Progress survives `/reload` and logout. The stop in hand goes back into TomTom at login.
 - Nothing advances in combat or on a flight. It catches up after.
+- Stopping the queue releases `setclosest` and removes our stop from TomTom.
 
-### 3.5 The tour: where to start, and an efficient order
+### 3.5 The zone picker (phase D)
 
-**What "efficient" counts:** estimated **seconds**, not yards. A leg costs the cheapest of:
+A tour's reach is the player's choice (question 9). The picker, opened from the menu and from the
+tour panel, offers four scopes:
+
+- **Everything:** "Select All Unexplored" picks every zone with places left, on both continents.
+  The planner then chooses where to start (3.6).
+- **This continent:** every zone with places left on the continent you're on.
+- **This zone:** the zone you're in.
+- **Custom:** a list of the zones with places left, each with its count and its level range, to
+  tick one by one.
+
+Shift-click on the map adds single places to whichever scope is chosen, and starts a custom tour
+of just those when there's none. The picker's choice is saved per character with the queue.
+
+### 3.6 The planner (phase E)
+
+**What "efficient" counts:** estimated **seconds**, not yards. A leg costs the cheapest of
+(question 7):
 
 - walking: the straight line between the points × 1.3 for roads and hills (one constant, tuned
   in game), at your speed, `GetUnitSpeed("player")` read mounted, else 7 yd/s;
 - flying: walk to a learned flight master, fly, walk on. The flight time is your measured time
-  (`flightTimes`), else its length at 30 yd/s (Flights.lua's `SPEED`). Masters you haven't
-  learned are left out (question 7);
+  (`flightTimes`), else its length at 30 yd/s (Flights.lua's `SPEED`);
+- **an unlearned flight master on the way**: a flight master that isn't learned yet, but that a
+  walking leg passes close to (a detour of under 60 s), is planned as a `travel` stop ("Learn the
+  flight path at Thelsamar"). From there on, the planner counts it as learned;
 - sailing: walk to a dock, an average wait (90 s, tuned in game) plus the voyage
-  (`sailings`' length), walk on. The boats and zeppelins of your faction only.
+  (`sailings`' length), walk on. Only your faction's boats and zeppelins;
+- **the hearthstone**, when it's off cooldown (the item's cooldown read live): cast and load
+  (40 s) to your bind point, then walk on. The bind point is `GetBindLocation()` matched to that
+  town's innkeeper in OpenMap's townsfolk data, and with no match it isn't counted. It's used at
+  most once a plan, as its cooldown outlasts most tours.
 
-Hearthstone and mage portals aren't counted (question 7). With Shortest Path Forever installed,
-its API could price a leg instead (question 1).
+Mage portals aren't counted, and neither is Shortest Path Forever.
 
-**Danger** (question 8): a zone whose lowest level is more than 3 above yours costs extra, so it
-comes later in the tour. It's still listed.
+**Levels** (question 8): the route isn't reordered by level. A leg that goes through a zone whose
+lowest level (`Data/Forever/Levels.lua`) is more than 3 above the character gets a **warning**:
+on that stop ("Through Searing Gorge, level 43-50") and on the tour overview. "Through" is the
+leg's walked or sailed ground, sampled along it, plus its end. Flying over a zone isn't through
+it.
 
 **Algorithm:** three levels, each small enough to solve in game.
 
 1. **Continents.** Eastern Kingdoms and Kalimdor: finish the one you stand on, cross once, finish
    the other. The crossing is the cheapest sailing for your faction. The first continent's tour
-   is planned to end near that dock. (Two continents leave nothing else worth searching.)
+   is planned to end near that dock. A scope on one continent skips this level.
 2. **Zones on a continent** (up to about 25 with places left): an open path from where you stand
    to the dock. The cost between two zones is the cheapest leg between their places' middles,
    by the rules above. Start with nearest neighbour, then 2-opt and Or-opt until nothing
    improves. That's a few milliseconds.
-3. **Places in a zone** (27 at most, Stranglethorn's): an open path from where you arrive (the last zone's
-   last place, or the flight master you land at) to the place nearest the next zone. Walking
-   cost only, the same nearest neighbour, 2-opt and Or-opt.
+3. **Places in a zone** (27 at most, Stranglethorn's): an open path from where you arrive (the
+   last zone's last place, or the flight master you land at) to the place nearest the next zone.
+   Walking cost only, the same nearest neighbour, 2-opt and Or-opt.
 
-At each flight or sailing, a `travel` stop goes in the queue: "Fly from Thelsamar", "Take the
-boat at Menethil".
+At each flight, sailing, hearthstone or flight path to learn, a `travel` stop goes in the queue:
+"Fly from Thelsamar", "Take the boat at Menethil", "Use your hearthstone".
 
 **Where to start:** the tour starts where you stand. Before you begin, the panel shows the first
-leg ("Fly to Sentinel Hill, then Westfall: 9 places"), the zone order, the places in all, and an
-estimate of the time. "Start from my hearthstone" plans from your bind point instead.
+leg ("Fly to Sentinel Hill, then Westfall: 9 places"), the zone order, the places in all, an
+estimate of the time, and any level warnings.
 
 **Re-planning:** when a place is explored out of order, it's dropped and that zone is planned
 again (level 3). When you land somewhere unplanned, or step more than 300 yd off the leg for 20 s,
 the rest of the continent is planned again from where you are (levels 2 and 3). "Re-plan" on the
-panel does the same.
+panel does the same, and brings back the places you skipped.
 
 **The panel:** a small list beside the map, like Pins: the stops in order, the one in hand
-marked. Skip, Pause and Stop, plus Re-plan. Its texts go through `ns.L` with translations
-(`tools/locale/README.md`).
+marked, warnings in orange. Skip, Pause and Stop, plus Re-plan. Its texts go through `ns.L` with
+translations (`tools/locale/README.md`).
 
-### 3.6 Performance
+### 3.7 Performance
 
 - Off by default. With the option off, nothing is made and no events are handled (as today).
-- Names are pooled with the pins and made only for zones in view at `ZONE_FROM`. There's no
-  `OnUpdate`. A redraw happens only on a change.
+- Names are made with the pins, only for zones in view at `ZONE_FROM`. There's no `OnUpdate`. A
+  redraw happens only on a change.
 - Planning runs in a coroutine, about 4 ms a frame, and never in combat. A whole tour is at most
-  549 places in 43 zones. Level 3 runs per zone, so no step works on more than 27
-  points.
-- The queue's only per-frame cost is TomTom's own distance check (0.1 s) on the single stop
-  shown.
+  549 places in 43 zones. Level 3 runs per zone, so no step works on more than 27 points.
+- The queue's only per-frame cost is TomTom's own distance check (0.1 s) on the single stop shown.
 - `CRITERIA_UPDATE` is throttled to once a second, and reads only the zones whose achievements it
   could touch.
 - `perf.py` gets a case: places on, names drawn in a fully unexplored continent at `ZONE_FROM`,
   held to the zone-peak budget in `docs/performance.md`.
 
-### 3.7 Tests
+### 3.8 Tests
 
 Offline, in `tools/offline-test`:
 
-- `explore.py`, extended: every piece has a criteria ID, and that ID belongs to its achievement.
-  A fake `GetAchievementCriteriaInfoByID` marking a criterion done hides its piece, its name and
-  its waypoint. Another character's criterion doesn't.
-- `tour.py`, new. It uses a fixed set of places and a fake TomTom (AddWaypoint, distance
+- `explore.py`, extended (A): every piece has a criteria ID, and that ID belongs to its
+  achievement. A fake criteria API marking a criterion done hides its piece. One marked done for
+  another character doesn't, and nor does one whose achievement another character earned. A
+  `false` from the criteria API doesn't override the map test.
+- `explore.py` (B): names are drawn for the unexplored pieces only, and don't overlap.
+- `tour.py`, new (C, D, E). It uses a fixed set of places and a fake TomTom (AddWaypoint, distance
   callbacks, Suppress/Release, the events) and checks:
-  - the tour is deterministic;
-  - it's never worse than nearest neighbour;
-  - it crosses continents once;
-  - a `travel` stop comes before each flight and sailing;
   - the queue advances on explored and on yards, skips on `WaypointRemoved`, and pauses on
     `ArrowTargetChanged`;
-  - `setclosest` is released when the tour stops;
+  - `setclosest` is released when the queue stops;
   - nothing advances in combat;
-  - a `/reload` restores the stop in hand.
-- `waypoint.py`: a left-click on a place calls `TrackPoint` with its name. Shift-click adds to the
-  queue. Ctrl, Alt and right-click don't change.
+  - a `/reload` restores the stop in hand;
+  - "Follow in order" queues the pins in the list's order (C);
+  - each scope picks the right zones, and Shift-click adds to the tour (D);
+  - the plan is deterministic, never worse than nearest neighbour, and crosses continents once;
+  - a `travel` stop comes before each flight, sailing, hearthstone and flight path to learn;
+  - the hearthstone is used only off cooldown, and at most once;
+  - a leg through a zone more than 3 levels up carries a warning, and the order doesn't change
+    (E).
+- `waypoint.py`: Ctrl, Alt and right-click don't change.
 - `lint.py`, and the full list in AGENTS.md, plus the first eight with `OPENMAP_CLIENT=retail`.
   There, the option must not exist.
-- `tools/map-preview/render.py`: before and after images of the names in two zones.
+- `tools/map-preview/render.py`: before and after images of the names in two zones (B).
 
 In game (these can't be checked offline):
 
-- the criteria API answers on Forever (3.1);
+- the criteria API answers per character (3.1, the line above);
 - names don't crowd at `ZONE_FROM`;
 - a tour across both continents for a fresh character, and for one who has half explored;
 - TomTom's arrow follows the queue, with `setclosest` left on in TomTom's own settings.
 
-## 4. Questions for the maintainer
+## 4. Rulings
 
-Each question lists its options with the recommendation first and the cost of each.
+The maintainer ruled all ten on 2026-12-30, between 10:58 and 11:03 CT, by picker and in chat.
+Where the maintainer wrote a reply, its gist is given (paraphrased).
 
-**1. Where does it live?**
-- a. **(Recommended)** A module of OpenMap: extend "Show places to explore" and add `Map/Tour.lua`.
-  The data, outlines, waypoint path, flight network and sailings are all already here. Cost: it
-  only helps players who use OpenMap's map. It goes through OpenMap's review and release (and
-  this fork is 93 commits behind upstream). It stays MIT, so no GPL code can be used.
-- b. A new addon on OpenMap's API (`docs/api.md`), with Blizzard's map as a fallback. Cost: it has
-  to copy or depend on OpenMap's Explore data and pipeline. That's a second codebase, and the
-  outlines on Blizzard's map would be new work.
-- c. No build: install leSubZones + ExplorerForever + AzerothWaypoint. Cost: none to build, but
-  it's three GPL addons with overlapping windows and arrows, the route stays inside one zone,
-  and nothing says where to start.
-- d. Contribute the cross-zone route to ExplorerForever (GPL-3.0). Cost: someone else's codebase
-  and roadmap, and nothing of it can come back into OpenMap.
-
-**2. Where do the implementation PRs go?**
-- a. **(Recommended)** Upstream, openmap-world/openmap (from this fork), where "Show places to
-  explore" and its open bugs are. Cost: the upstream maintainer's review and release timing.
-- b. This fork only. Cost: it drifts further from upstream (already 93 commits behind), and
-  upstream players never get it.
-
-**3. What does a missing place look like?**
-- a. **(Recommended)** Today's gold outline plus the place's name. Cost: font strings per zone in
-  view. Small, and pooled.
-- b. Outline, name and a faint gold wash inside. Cost: the ground as triangles or squares
-  (hundreds of regions a zone, more draw time), and a step away from the plain vanilla look.
-- c. Name only, no outline. Cost: you lose where the ground that explores it ends.
-
-**4. What decides "explored"?**
-- a. **(Recommended)** The achievement criterion first, then the achievement, then today's map
-  test (3.1). Cost: it needs an in-game check that Forever's criteria API answers per character.
-  It should fix the class of "explored but still listed" bugs.
-- b. Today's map test only. Cost: nothing new, but those bugs stay.
-
-**5. What does a click on a place do?**
-- a. **(Recommended)** Left-click follows it (TomTom + the game's waypoint). Shift-click adds it to
-  the tour. Cost: Shift-click is a new meaning on the map.
-- b. Left-click opens a small menu (Follow, Add to tour, Skip). Cost: an extra click every time.
-
-**6. When you remove the tour's stop from TomTom yourself:**
-- a. **(Recommended)** Skip it and go on to the next. Cost: an accidental removal skips a place,
-  though Re-plan brings it back.
-- b. Pause the tour until you press Resume. Cost: an extra step whenever you meant to skip.
-
-**7. What does the route count as travel?**
-- a. **(Recommended)** Walking at your speed, learned flight paths with your measured times, and
-  your faction's boats and zeppelins. Cost: it doesn't use the hearthstone or portals, so it
-  can miss a faster jump.
-- b. As a, plus the hearthstone (when off cooldown) and unlearned flight masters on the way.
-  Cost: more cases to get right and to test, and the hearthstone's cooldown has to be read live.
-- c. Use Shortest Path Forever's API for each leg when it's installed. Cost: an optional GPL
-  dependency whose costs we don't control, and planning gets slow (one query a leg, hundreds of
-  legs).
-- d. Straight-line distance only. Cost: simplest, but it walks you across a continent past a
-  flight master.
-
-**8. Zones above your level:**
-- a. **(Recommended)** Put them later: an extra cost when a zone's lowest level is more than 3
-  above yours. They're still listed. Cost: one more constant to tune.
-- b. Ignore levels. Cost: a level 20 character gets routed through Searing Gorge.
-- c. Leave them out of the tour until you're in range. Cost: a tour that's never "complete" until
-  you've levelled.
-
-**9. How far does a tour reach?**
-- a. **(Recommended)** Everything you're missing: the continent you're on, then the other. Cost:
-  the full planner (3.5, all three levels).
-- b. The continent you're on only. Cost: you start a second tour by hand after the crossing.
-- c. One zone at a time, like ExplorerForever. Cost: no "where to start", and no order across
-  zones. That's most of what was asked.
-
-**10. The general "stop A, B, C" queue in TomTom:**
-- a. **(Recommended)** Also offer it for OpenMap's pins: "Follow in order" in the Pins list, on
-  the same queue (`point` stops at TomTom's arrival distance). Cost: one more feature in Pins.lua
-  and its tests.
-- b. Exploration tours only. Cost: for any other list, install AzerothWaypoint.
-- c. Don't build a queue at all. Install AzerothWaypoint and send its queue the places. Cost: a
-  GPL dependency, and the tour can't advance on "explored".
+1. **Where it lives: a module of OpenMap** (option a). "Show places to explore" is extended and
+   `Map/Tour.lua` is added. Section 3 is built on it.
+2. **The build PRs: upstream, openmap-world/openmap** (option a). They're built in this fork, one
+   draft PR per phase, each a clean branch on top of upstream `main`, ready to go upstream in
+   whatever form upstream's maintainer prefers. That's being arranged with them, so nothing is
+   opened upstream yet.
+3. **The look: the gold outline plus the place's name** (option a). No wash inside (3.2).
+4. **Explored: the achievement criterion first**, then the achievement, then today's map test
+   (option a, 3.1).
+5. **A click.** In the maintainer's words, paraphrased: Ctrl-click on the map already makes a
+   waypoint that replaces the current TomTom one, so nothing is needed there. Shift-click could
+   add a place to a tour, which fits if tours can be of chosen zones: a "select the zones you want
+   to explore" list, with a "Select All Unexplored". So there's no new left-click, Ctrl-click stays
+   as it is, Shift-click adds a place to the tour, and the tour gets a zone picker with "Select All
+   Unexplored" (3.3, 3.5).
+6. **Removing the tour's stop from TomTom yourself: skip it and go on to the next** (option a).
+   Re-plan brings it back (3.4).
+7. **Travel: walking, learned flight paths, your faction's boats and zeppelins, plus the
+   hearthstone (when off cooldown) and unlearned flight masters on the way** (option b, 3.6).
+8. **Higher-level zones.** In the maintainer's words, paraphrased: warn when the path goes
+   through zones of a higher level. The route isn't reordered by level. A leg through a zone
+   whose lowest level is more than 3 above the character gets a warning on that stop and on the
+   tour overview (3.6).
+9. **Reach.** In the maintainer's words, paraphrased: options for every one of the choices. So
+   the picker's scopes are everything (Select All Unexplored, both continents, the start chosen
+   by the planner), this continent, this zone, or a custom set of zones. Shift-click adds single
+   places to any of them (3.5).
+10. **The queue: also for OpenMap's pins** (option a). "Follow in order" in the Pins list, on the
+    same queue (3.4).
