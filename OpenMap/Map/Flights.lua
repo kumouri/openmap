@@ -348,6 +348,20 @@ end
 
 function mod:ClearFlightRoute() ClearRoute() end
 
+-- For the tour's planner (TourPlan.lua), read only: the flight masters this character has learned (node id ->
+-- true, as the map shows them: the game's list read if the map hasn't been opened yet), a path's time in seconds
+-- (measured, else its length at SPEED) and a node's name without its zone
+function mod.FlightsLearned()
+	if not next(found) then ReadFound() end
+	local out = {}
+	for id in pairs(F and F.nodes or {}) do
+		if Known(id) then out[id] = true end
+	end
+	return out
+end
+mod.FlightLegTime = LegTime
+mod.FlightShort = Short
+
 -- /openmap forgetflights: the flight masters remembered as learned, forgotten for this character (one
 -- wrongly counted stays learned otherwise, and route planners use the list: #153); the next flight
 -- master's map learns the real ones again. (What the game itself reports as found isn't stored: kept)
