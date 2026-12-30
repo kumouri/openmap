@@ -3,7 +3,9 @@
 -- "Explore <zone>" achievement, the pieces of the zone's map you haven't explored yet, each with a
 -- soft gold outline of the ground that explores it and a pin where to go (ns.MapExplore, from
 -- tools/map-data/explore.py). Further out, each zone with places left shows how many.
---   pieces   the map's own (Stitch.lua's S.Pieces): what's explored is what the map draws as explored
+--   explored the piece's achievement criterion for this character (ns.MapExploreCriteria), else the zone's
+--            achievement earned, else what the game lists as explored on the zone's map (Done, below)
+--   pieces   the map's own (Reveal.lua's "w:h:x:y")
 --   cheap    a zone's outlines and pins are made only once it's in view at the zoom they show from,
 --            and made again only when something there is explored; nothing while the map is closed
 -- WoW Forever's toc only: a client without Explore.lua's data has no option and nothing drawn.
@@ -18,6 +20,9 @@ local DATA = ns.MapExplore
 mod.defaults.explore = false    -- places still to explore for each zone's Explore achievement
 
 if not DATA then return end
+
+local CRITERIA = ns.MapExploreCriteria or {}   -- art -> "w:h:x:y" -> the piece's criteria ID (ExploreCriteria.lua)
+local Value = ns.Safe.Value
 
 local ZONE_FROM = 3             -- zoom the outlines and pins show from; the zones' counts until then
 local GOLD = { 1, 0.82, 0.25 }
@@ -37,10 +42,14 @@ local view                      -- the last view: { u, v, hu, hv, zoom }
 
 local function On() return mod.db and mod.db.explore and S.IsBuilt() end
 
--- whether a piece is still unexplored: the game's own list of what's explored, asked each time a zone's
--- outlines or counts are made. (Not the map's pieces, S.Pieces: they're set as the map is built, at login,
--- before the game may have sent what you've explored, and only flipped by a later exploring: a zone you'd
--- long explored stayed unexplored here, 3/25 for the Barrens, #417 #418)
+-- whether a piece is explored, asked each time a zone's outlines or counts are made, in this order: its
+-- achievement criterion done for this character, else the zone's achievement earned by this character, else
+-- the game's own list of what's explored (the map's test). Any one says explored; a "no" from the first two
+-- says nothing, so a criteria API that isn't per character, or not kept up, hides nothing the map's test shows.
+-- (The achievement is asked first of all: one call a zone, and it says whether the criteria are this
+-- character's at all.) Not the map's pieces, S.Pieces: they're set as the map is built, at login, before the
+-- game may have sent what you've explored, and only flipped by a later exploring: a zone you'd long explored
+-- stayed unexplored here, 3/25 for the Barrens, #417 #418.
 --
 -- The game's pieces aren't always Explore.lua's: its keys are the pieces of the zones' older art (Elwynn's
 -- 1228), the achievements' own, while the game draws most zones with a newer art (2153) and lists that art's
@@ -49,7 +58,9 @@ local function On() return mod.db and mod.db.explore and S.IsBuilt() end
 -- game lists it, or one at its place, or says its own ground is explored where its pin is (a piece redrawn
 -- somewhere else: two of Alterac's, one each of Hillsbrad's, Desolace's and Stranglethorn's)
 local NEAR = 8                  -- px a piece's corner may sit from its place in the zone's other art (3 at the most, then 20 and up)
-local exploredNow = {}          -- mapID -> { key = true, at = { { x, y }, ... }, loose = { key = found } }, for the making in hand (Fresh empties it)
+-- mapID -> { earned, other, found = { key = explored }, rows, listed = { key = true }, at = { { x, y }, ... } },
+-- for the making in hand (Fresh empties it): rows, listed and at only once a piece needs them
+local exploredNow = {}
 local function Fresh() wipe(exploredNow) end
 local function GroundExplored(mapID, p)
 	local at = C_MapExplorationInfo.GetExploredAreaIDsAtPosition
@@ -66,37 +77,88 @@ end
 -- the zone's Explore achievement earned by this character: all of it explored, whatever the pieces say (a piece
 -- neither the game's list nor its ground ever names, Alterac's Lordamere Internment Camp, stayed out with the
 -- achievement done: #572 #575 #577). By this character: achievements are the account's, and another character's
--- says nothing of this one's map (no wasEarnedByMe on a client: completed is taken)
+-- says nothing of this one's map (no wasEarnedByMe on a client: completed is taken). Earned by another, the
+-- criteria are the account's too (other): they say nothing of this one's either
 local function Earned(ach)
 	local ok, _, _, _, completed, _, _, _, _, _, _, _, _, mine = pcall(GetAchievementInfo, ach)
-	return ok and completed == true and mine ~= false
+	completed, mine = Value(completed), Value(mine)
+	if not ok or completed ~= true then return false, false end
+	return mine ~= false, mine == false
 end
-local function Unexplored(mapID, key)
-	local now = exploredNow[mapID]
-	if not now then
-		local z = zones[mapID]
-		now = { at = {}, loose = {}, earned = z and Earned(z.ach) or false }
+
+-- the criteria's character: none named, or this one. Forever's names can carry a surname, which one side may
+-- give and the other not: the whole name, else the name before its first space
+local function First(s) return s:match("^%S+") end
+local function Mine(who)
+	if who == nil or who == "" then return true end
+	local me = Value(UnitName("player"))
+	if type(who) ~= "string" or type(me) ~= "string" then return false end
+	return who == me or First(who) ~= nil and First(who) == First(me)
+end
+-- the zone's criteria by their IDs (the 10th return), each { completed, who }: read once a making, for a client
+-- without GetAchievementCriteriaInfoByID
+local function Rows(now, ach)
+	if now.rows then return now.rows end
+	now.rows = {}
+	local ok, n = pcall(GetAchievementNumCriteria, ach)
+	n = ok and Value(n)
+	if type(n) ~= "number" then return now.rows end
+	for i = 1, n do
+		local ok2, _, _, completed, _, _, who, _, _, _, id = pcall(GetAchievementCriteriaInfo, ach, i)
+		id = ok2 and Value(id)
+		if id then now.rows[id] = { Value(completed), Value(who) } end
+	end
+	return now.rows
+end
+-- the piece's criterion done for this character (step 1): only a true for this character counts
+local function Criterion(now, ach, id)
+	if not id or now.other then return false end
+	local completed, who, row
+	if GetAchievementCriteriaInfoByID then
+		local ok, text, _, c, _, _, w = pcall(GetAchievementCriteriaInfoByID, ach, id)
+		if ok and (Value(text) ~= nil or Value(c) ~= nil) then row = true completed, who = Value(c), Value(w) end
+	end
+	if not row and GetAchievementCriteriaInfo and GetAchievementNumCriteria then
+		row = Rows(now, ach)[id]
+		if row then completed, who = row[1], row[2] end
+	end
+	return completed == true and Mine(who)
+end
+
+-- the game's list of what's explored on the zone's map (step 3): the piece, one at its place, or its ground
+local function Listed(mapID, z, now, key)
+	if not now.listed then
+		now.listed, now.at = {}, {}
 		for _, info in ipairs(C_MapExplorationInfo.GetExploredMapTextures(mapID) or {}) do
-			now[info.textureWidth .. ":" .. info.textureHeight .. ":" .. info.offsetX .. ":" .. info.offsetY] = true
+			now.listed[info.textureWidth .. ":" .. info.textureHeight .. ":" .. info.offsetX .. ":" .. info.offsetY] = true
 			now.at[#now.at + 1] = { info.offsetX, info.offsetY }
 		end
+	end
+	if now.listed[key] then return true end
+	local _, _, x, y = strsplit(":", key)
+	x, y = tonumber(x), tonumber(y)
+	for _, at in ipairs(now.at) do
+		if math.abs(at[1] - x) <= NEAR and math.abs(at[2] - y) <= NEAR then return true end
+	end
+	local p = DATA.pieces[z.art][key]
+	return p and GroundExplored(mapID, p) or false
+end
+
+local function Done(mapID, key)
+	local z = zones[mapID]
+	local now = exploredNow[mapID]
+	if not now then
+		local earned, other = Earned(z.ach)
+		now = { earned = earned, other = other, found = {} }
 		exploredNow[mapID] = now
 	end
-	if now.earned or now[key] then return false end
-	local found = now.loose[key]
+	if now.earned then return true end
+	local found = now.found[key]
 	if found == nil then
-		found = false
-		local _, _, x, y = strsplit(":", key)
-		x, y = tonumber(x), tonumber(y)
-		for _, at in ipairs(now.at) do
-			if math.abs(at[1] - x) <= NEAR and math.abs(at[2] - y) <= NEAR then found = true break end
-		end
-		local z = zones[mapID]
-		local p = not found and z and DATA.pieces[z.art][key]
-		if p then found = GroundExplored(mapID, p) end
-		now.loose[key] = found
+		found = Criterion(now, z.ach, CRITERIA[z.art] and CRITERIA[z.art][key]) or Listed(mapID, z, now, key)
+		now.found[key] = found
 	end
-	return not found
+	return found
 end
 
 -- a zone's explored pieces and its whole count
@@ -104,7 +166,7 @@ local function Progress(mapID)
 	local z = zones[mapID]
 	local done = 0
 	for _, key in ipairs(z.keys) do
-		if not Unexplored(mapID, key) then done = done + 1 end
+		if Done(mapID, key) then done = done + 1 end
 	end
 	return done, #z.keys
 end
@@ -159,7 +221,7 @@ local function BuildZone(mapID, z)
 	local w, h = r - l, b - t
 	for _, key in ipairs(z.keys) do
 		local p = DATA.pieces[z.art][key]
-		if Unexplored(mapID, key) then
+		if not Done(mapID, key) then
 			for loop in (p[5] or ""):gmatch("%S+") do
 				local pts = {}
 				for i = 1, #loop - 3, 4 do
@@ -237,8 +299,60 @@ local function Update()
 	end
 end
 
+-- a zone counted again: made again (as it next comes into view) when its count changed
+local function Recount(mapID, z)
+	local done = Progress(mapID)
+	if z.done == done then return false end
+	z.done = done
+	if z.set and not z.dirty then Let(z) end
+	z.dirty = true
+	return true
+end
+
+-- the game says something was explored (or sent what you'd explored, after login): made again, at once with
+-- the map open, else as it next opens; and at the first opening of a session, what it holds by then. (Into a new
+-- subzone too: a place explored can come without that event, #422)
+-- (the map is WorldMap.lua's, hooked from its Setup: Blizzard's map can load after this file, and a hook made
+-- here, on a map not there yet, never was: explored since, a place kept its outline and pin until a /reload)
+local owner, pending, theMap = {}, true, nil
+
+-- a criterion done (CRITERIA_UPDATE, registered only with the option on): it comes for every criterion of every
+-- kind, often (each kill), so once a second at the most, and only the zone you're in is asked again, the one whose
+-- places you can have just explored (anything else comes with the events below, which ask every zone). With the
+-- map closed nothing's asked until it opens
+local criteriaDue, criteriaLater = false, false
+local function HereZone()
+	local mapID, steps = ns.Safe.Call(C_Map.GetBestMapForUnit, "player"), 0
+	while mapID and not zones[mapID] and steps < 8 do
+		local info = C_Map.GetMapInfo(mapID)
+		mapID, steps = info and info.parentMapID ~= 0 and info.parentMapID or nil, steps + 1
+	end
+	return zones[mapID] and mapID or nil
+end
+local function CriteriaRecount()
+	local mapID = HereZone()
+	if mapID then
+		exploredNow[mapID] = nil
+		if Recount(mapID, zones[mapID]) then
+			BuildCounts()
+			S.SetPinSetOn(counts, true)
+		end
+		Update()
+	end
+end
+local function CriteriaChanged()
+	if criteriaDue then return end
+	criteriaDue = true
+	C_Timer.After(1, function()
+		criteriaDue = false
+		if not On() then return end
+		if theMap and theMap:IsShown() then CriteriaRecount() else criteriaLater = true end
+	end)
+end
+
 -- everything off (the option off)
 local function Off()
+	ns.UnregisterEvent(owner, "CRITERIA_UPDATE")
 	for _, z in pairs(zones) do
 		if z.set then
 			if z.set.on then S.SetPinSetOn(z.set, false) end
@@ -253,16 +367,11 @@ end
 -- again each time, a map opening after a new subzone did thousands of calls, a hitch)
 function mod.RefreshExplore()
 	if not On() then Off() return end
+	ns.RegisterEvent(owner, "CRITERIA_UPDATE", CriteriaChanged)
 	Fresh()
 	local changed = not counts or not counts.on
 	for mapID, z in pairs(zones) do
-		local done = Progress(mapID)
-		if z.done ~= done then
-			z.done = done
-			changed = true
-			if z.set and not z.dirty then Let(z) end
-			z.dirty = true
-		end
+		if Recount(mapID, z) then changed = true end
 	end
 	if changed then
 		BuildCounts()
@@ -282,12 +391,6 @@ tinsert(S.exploredHooks, function()
 	if mod.db and mod.db.explore then mod.RefreshExplore() end
 end)
 
--- the game says something was explored (or sent what you'd explored, after login): made again, at once with
--- the map open, else as it next opens; and at the first opening of a session, what it holds by then. (Into a new
--- subzone too: a place explored can come without that event, #422)
--- (the map is WorldMap.lua's, hooked from its Setup: Blizzard's map can load after this file, and a hook made
--- here, on a map not there yet, never was: explored since, a place kept its outline and pin until a /reload)
-local owner, pending, theMap = {}, true, nil
 local function Explored()
 	if theMap and theMap:IsShown() and mod.db and mod.db.explore then mod.RefreshExplore() else pending = true end
 end
@@ -299,8 +402,12 @@ function mod:SetupExplore(worldMap)
 	if theMap or not worldMap then return end
 	theMap = worldMap
 	worldMap:HookScript("OnShow", function()
-		if not pending or not (mod.db and mod.db.explore) then return end
-		pending = false
-		C_Timer.After(0, function() if On() then mod.RefreshExplore() end end)
+		if not (pending or criteriaLater) or not (mod.db and mod.db.explore) then return end
+		local all = pending
+		pending, criteriaLater = false, false
+		C_Timer.After(0, function()
+			if not On() then return end
+			if all then mod.RefreshExplore() else CriteriaRecount() end
+		end)
 	end)
 end

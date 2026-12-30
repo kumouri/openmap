@@ -1,11 +1,14 @@
-# Builds OpenMap/Data/<client>/Explore.lua: the places still to explore for the game's "Explore <zone>"
-# achievements, for the map's "Show places to explore" (Map/Explore.lua). WoW Forever only: a client
-# without these achievements gets no file, and the option does nothing there.
+# Builds OpenMap/Data/<client>/Explore.lua and ExploreCriteria.lua: the places still to explore for the game's
+# "Explore <zone>" achievements, and each one's criterion, for the map's "Show places to explore"
+# (Map/Explore.lua). WoW Forever only: a client without these achievements gets neither file, and the option
+# does nothing there.
 #
 #   1. the achievements: every Achievement titled "Explore ..." whose criteria (CriteriaTree, walked down
 #      from Achievement.Criteria_tree) are of type 43, "reveal a world map overlay": each one's Asset is a
 #      WorldMapOverlay, the explored-area piece Reveal.lua keys "w:h:x:y" on its zone's art (build.py).
 #      (Explore Azeroth, Eastern Kingdoms and Kalimdor are made of other achievements, type 8: left out.)
+#      Each piece's criterion (its Criteria row's ID) goes to OpenMap/Data/<client>/ExploreCriteria.lua, for
+#      Map/Explore.lua to ask the game whether this character has it: one criterion a piece, or it stops.
 #   2. the ground that explores a piece: the game sets an area's explored bit when you stand in it, and an
 #      overlay counts as explored once any of its areas (AreaID_0..3) is. Outdoors your area is the map
 #      chunk's (the ADTs' MCNK, a 33 1/3 yard square, its area ID at 0x34), read from the game's own files
@@ -20,7 +23,10 @@
 # Positions are on the zone's own map (0..1 across and down), through its UiMapAssignment, as
 # C_Map.GetWorldPosFromMapPos does.
 #
-# usage: python -P tools/map-data/explore.py <cache dir> [build]
+# A full run writes both files; --criteria-only writes ExploreCriteria.lua alone, from four small tables (and
+# the pieces of the Explore.lua already there, each of which must have its criterion), with no terrain.
+#
+# usage: python -P tools/map-data/explore.py <cache dir> [build] [--criteria-only]
 import collections, csv, math, os, struct, sys, time, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -32,10 +38,15 @@ import numpy as np
 from scipy import ndimage
 
 DATA = clients.DATA
-cache = sys.argv[1]
-BUILD = sys.argv[2] if len(sys.argv) > 2 else clients.BUILD
+CRITERIA_ONLY = "--criteria-only" in sys.argv
+ARGS = [a for a in sys.argv[1:] if a != "--criteria-only"]
+if not ARGS or ARGS[0].startswith("-"):
+    raise SystemExit("usage: python -P tools/map-data/explore.py <cache dir> [build] [--criteria-only]")
+cache = ARGS[0]
+BUILD = ARGS[1] if len(ARGS) > 1 else clients.BUILD
 os.makedirs(cache, exist_ok=True)
 OUT = os.path.join(DATA, "Explore.lua")
+OUT_CRITERIA = os.path.join(DATA, "ExploreCriteria.lua")
 
 O, CHUNK = 32 * 1600 / 3, 1600 / 3 / 16             # yards from a continent's corner to its middle; a map chunk's side
 SIMPLIFY = 0.75                                     # chunks an outline may stray from the chunks' edges
@@ -54,16 +65,14 @@ def table(name, build=BUILD):
 
 achievements = table("Achievement")
 if clients.NAME != "forever" or not any(a["Title_lang"].startswith("Explore ") for a in achievements):
-    if os.path.exists(OUT): os.remove(OUT)
-    raise SystemExit("explore: no Explore achievements for %s: no Explore.lua" % clients.NAME)
+    for p in ([OUT_CRITERIA] if CRITERIA_ONLY else [OUT, OUT_CRITERIA]):
+        if os.path.exists(p): os.remove(p)
+    raise SystemExit("explore: no Explore achievements for %s: no Explore.lua, no ExploreCriteria.lua" % clients.NAME)
 
 criteria = {r["ID"]: r for r in table("Criteria")}
 kids = collections.defaultdict(list)
 for r in table("CriteriaTree"): kids[r["Parent"]].append(r)
 overlays = {r["ID"]: r for r in table("WorldMapOverlay")}
-areas = {r["ID"]: r for r in table("AreaTable")}
-for t in ("UiMap", "UiMapAssignment", "UiMapXMapArt", "UiMapArt", "UiMapArtStyleLayer", "Map"): table(t)
-world = uimap.World(cache, "-" + BUILD)
 zone_of_art = {}
 for r in table("UiMapXMapArt"):
     if r["PhaseID"] == "0": zone_of_art.setdefault(int(r["UiMapArtID"]), int(r["UiMapID"]))
@@ -100,21 +109,65 @@ def key_of(o): return "%s:%s:%s:%s" % (o["TextureWidth"], o["TextureHeight"], o[
 achs, pieces = {}, {}                               # id -> { title, map, art, keys }; (art, key) -> piece
 for a in sorted(achievements, key=lambda a: int(a["ID"])):
     if not a["Title_lang"].startswith("Explore "): continue
-    found = [overlays[c["Asset"]] for c in leaves(a["Criteria_tree"]) if c["Type"] == "43" and c["Asset"] in overlays]
+    found = [(c, overlays[c["Asset"]]) for c in leaves(a["Criteria_tree"]) if c["Type"] == "43" and c["Asset"] in overlays]
     if not found: continue
-    art = int(found[0]["UiMapArtID"])
+    art = int(found[0][1]["UiMapArtID"])
     mapID = zone_of_art.get(art)
     keys = []
-    for o in found:
+    for c, o in found:
         if int(o["UiMapArtID"]) != art: raise SystemExit("explore: %s spans two zone arts" % a["Title_lang"])
         k = key_of(o)
         if k not in reveal.get(art, ()): raise SystemExit("explore: %s's overlay %s (%s) isn't in Reveal.lua" % (a["Title_lang"], o["ID"], k))
+        if (art, k) in pieces:
+            raise SystemExit("explore: %d %s has two criteria, %d and %s" % (art, k, pieces[(art, k)]["criteria"], c["ID"]))
         keys.append(k)
         ids = [int(o["AreaID_%d" % i]) for i in range(4) if o["AreaID_%d" % i] != "0"]
-        pieces[(art, k)] = {"ach": int(a["ID"]), "areas": ids, "overlay": o, "map": mapID, "art": art}
+        pieces[(art, k)] = {"ach": int(a["ID"]), "areas": ids, "overlay": o, "map": mapID, "art": art, "criteria": int(c["ID"])}
     if mapID is None: raise SystemExit("explore: %s: no zone has its art %d" % (a["Title_lang"], art))
     achs[int(a["ID"])] = {"title": a["Title_lang"], "map": mapID, "art": art, "keys": keys}
 print("explore:", len(achs), "achievements,", len(pieces), "pieces")
+
+
+def write_criteria():
+    """ExploreCriteria.lua: each piece's criterion"""
+    by_art = collections.defaultdict(dict)
+    for (art, key), p in pieces.items(): by_art[art][key] = p
+    with open(OUT_CRITERIA, "w", encoding="utf-8", newline="\n") as f:
+        f.write("-- Each place to explore's achievement criterion, for the map's \"Show places to explore\" (Map/Explore.lua):\n"
+                "-- the criterion of its \"Explore <zone>\" achievement (Criteria type 43, \"reveal a world map overlay\") whose\n"
+                "-- asset is the piece's WorldMapOverlay, for every piece of Explore.lua.\n"
+                "--   [art][\"w:h:x:y\"] = criteriaID   -- (its WorldMapOverlay)\n"
+                "-- Generated by tools/map-data/explore.py from the game's tables (build %s); regenerate rather than edit.\n\n" % BUILD)
+        f.write("local _, ns = ...\n\nns.MapExploreCriteria = {\n")
+        for art in sorted(by_art):
+            f.write("\t[%d] = {\n" % art)
+            for key, p in sorted(by_art[art].items()):
+                f.write("\t\t[%s] = %d,   -- %s\n" % (lua_str(key), p["criteria"], p["overlay"]["ID"]))
+            f.write("\t},\n")
+        f.write("}\n")
+    print("explore: %d criteria; %s, %d bytes" % (len(pieces), os.path.relpath(OUT_CRITERIA, clients.REPO), os.path.getsize(OUT_CRITERIA)))
+
+
+def lua_str(s): return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+if CRITERIA_ONLY:
+    # (the pieces of the Explore.lua already there: each one has its criterion here, and no criterion is for a piece
+    # it hasn't, or the two files are of different builds' tables: build both)
+    have, art = set(), None
+    for line in open(OUT, encoding="utf-8") if os.path.exists(OUT) else ():
+        if line.startswith("\t\t[") and line.rstrip().endswith("= {"): art = int(line[3:line.index("]")])
+        elif line.startswith("\t\t\t[\""): have.add((art, line.split('"')[1]))
+    if not have: raise SystemExit("explore: --criteria-only needs %s's pieces: none read" % os.path.relpath(OUT, clients.REPO))
+    if have != set(pieces):
+        raise SystemExit("explore: Explore.lua's pieces and the criteria differ: %d without a criterion %s, %d criteria for no piece %s" % (
+            len(have - set(pieces)), sorted(have - set(pieces))[:5], len(set(pieces) - have), sorted(set(pieces) - have)[:5]))
+    write_criteria()
+    raise SystemExit(0)
+
+areas = {r["ID"]: r for r in table("AreaTable")}
+for t in ("UiMap", "UiMapAssignment", "UiMapXMapArt", "UiMapArt", "UiMapArtStyleLayer", "Map"): table(t)
+world = uimap.World(cache, "-" + BUILD)
 
 
 # ---------------------------------------------------------------- 2. the game's terrain
@@ -245,9 +298,6 @@ def enc(v):
     return B64[n >> 6] + B64[n & 63]
 
 
-def lua_str(s): return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
-
-
 out_pieces = collections.defaultdict(dict)
 outlined = indoor = 0
 for (art, key), p in sorted(pieces.items()):
@@ -334,3 +384,4 @@ with open(OUT, "w", encoding="utf-8", newline="\n") as f:
         f.write("\t\t},\n")
     f.write("\t},\n}\n")
 print("explore: %d pieces outlined, %d indoor only; %s, %d bytes" % (outlined, indoor, os.path.relpath(OUT, clients.REPO), os.path.getsize(OUT)))
+write_criteria()

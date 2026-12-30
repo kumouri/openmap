@@ -1,7 +1,9 @@
 """Places to explore (the menu's "Show places to explore"): WoW Forever's Data/Explore.lua against the
-map's own pieces (Reveal.lua), and Map/Explore.lua in Lua 5.1 with Stitch.lua's pin sets stubbed: nothing
-made with the option off, a zone's outlines and pins once it's in view, fewer once a place is explored,
-the zones' counts further out: python -P tools/offline-test/explore.py."""
+map's own pieces (Reveal.lua), each with its criterion (ExploreCriteria.lua), and Map/Explore.lua in Lua 5.1
+with Stitch.lua's pin sets and the achievement criteria stubbed: nothing made or asked with the option off, a
+zone's outlines and pins once it's in view, fewer once a place is explored (its criterion done for this
+character, its achievement earned, or the map's test), the zones' counts further out:
+python -P tools/offline-test/explore.py."""
 from pathlib import Path
 import re
 import unittest
@@ -17,7 +19,7 @@ ELWYNN, ELWYNN_ART = 1429, 1228
 
 def load_data(lua):
     lua.execute("ns = {}")
-    for name in ("Reveal.lua", "Explore.lua"):
+    for name in ("Reveal.lua", "Explore.lua", "ExploreCriteria.lua"):
         fn = lua.eval("function(src, name) return assert(loadstring(src, name)) end")((DATA / name).read_text(encoding="utf-8"), name)
         fn("OpenMap", lua.eval("ns"))
 
@@ -78,6 +80,36 @@ class DataTests(unittest.TestCase):
 
     def test_small(self):
         self.assertLess((DATA / "Explore.lua").stat().st_size, 200 * 1024)
+        self.assertLess((DATA / "ExploreCriteria.lua").stat().st_size, 40 * 1024)
+
+    def test_every_piece_has_one_criterion_of_its_achievement(self):
+        # (ExploreCriteria.lua's arts are Explore.lua's, each an achievement's: a piece's criterion is under its
+        # own art, so of its own achievement; and no criterion is two pieces')
+        crit = self.lua.eval("ns.MapExploreCriteria")
+        ach_of_art = {a[2]: ach for ach, a in items(self.explore.achievements)}
+        seen = {}
+        for art, pieces in items(self.explore.pieces):
+            self.assertIsNotNone(crit[art], "art %d's criteria" % art)
+            for key, p in items(pieces):
+                cid = crit[art][key]
+                self.assertIsInstance(cid, int, "%d %s: a criteria ID" % (art, key))
+                self.assertEqual(p[1], ach_of_art[art])
+                self.assertNotIn(cid, seen, "criterion %d: %s and %d %s" % (cid, seen.get(cid), art, key))
+                seen[cid] = (art, key)
+        self.assertEqual(len(seen), 549)
+        for art, keys in items(crit):
+            for key, _ in items(keys):
+                self.assertIsNotNone(self.explore.pieces[art] and self.explore.pieces[art][key], "%d %s: no such piece" % (art, key))
+
+    def test_mulgore_as_the_client_reads_it(self):
+        # (read from a Forever 1.60.1 client: Explore Mulgore's criteria for Windfury Ridge, overlay 208, and
+        # Bael'dun Digsite, overlay 200)
+        crit = self.lua.eval("ns.MapExploreCriteria")
+        self.assertEqual(self.explore.achievements[736][2], 1200)
+        self.assertEqual(crit[1200]["190:183:416:50"], 913)
+        self.assertEqual(crit[1200]["194:164:270:265"], 910)
+        self.assertEqual(len(items(crit[1200])), 14)
+        self.assertIn("-- 208", next(l for l in (DATA / "ExploreCriteria.lua").read_text(encoding="utf-8").splitlines() if '"190:183:416:50"' in l))
 
 
 STUB = """
@@ -142,12 +174,45 @@ function strsplit(sep, s)
 end
 events = {}
 function ns.RegisterEvent(owner, event, fn) events[event] = fn end
+function ns.UnregisterEvent(owner, event) events[event] = nil end
+ns.Safe = { Value = function(v) return v end, Call = function(fn, ...) local ok, v = pcall(fn, ...) if ok then return v end end }
 function wipe(t) for k in pairs(t) do t[k] = nil end return t end
 C_Timer = { After = function(_, fn) fn() end }
 mapShown = false
 WorldMapFrame = { IsShown = function() return mapShown end, HookScript = function(self, _, fn) self.onShow = fn end }
-C_Map = { GetAreaInfo = function() return "?" end, GetMapInfo = function() return { name = "?" } end }
+here = 1429                     -- the map you're on (a zone, or a cave in one: 9001, Elwynn's)
+C_Map = { GetAreaInfo = function(area) return "Area " .. area end, GetBestMapForUnit = function() return here end,
+    GetMapInfo = function(id) return { name = "?", parentMapID = id == 9001 and 1429 or 0 } end }
 function GetAchievementInfo(id) return id, "Explore" end
+function UnitName() return "Tester" end
+-- the achievements' criteria: criteria[id] = { completed, who } (none: not completed, no one named)
+criteria, criteriaCalls, criteriaError = {}, 0, false
+local ofAch = {}                -- ach -> its criteria IDs, in order
+for art, keys in pairs(ns.MapExploreCriteria) do
+    for key, id in pairs(keys) do
+        local ach = ns.MapExplore.pieces[art][key][1]
+        ofAch[ach] = ofAch[ach] or {}
+        table.insert(ofAch[ach], id)
+    end
+end
+for _, list in pairs(ofAch) do table.sort(list) end
+local function Row(id)
+    local c = criteria[id] or {}
+    return "Place", 43, c[1] or false, 0, 1, c[2], 0, 0, "", id
+end
+function GetAchievementNumCriteria(ach) criteriaCalls = criteriaCalls + 1 return #(ofAch[ach] or {}) end
+function GetAchievementCriteriaInfo(ach, i)
+    criteriaCalls = criteriaCalls + 1
+    if criteriaError then error("criteria") end
+    local id = (ofAch[ach] or {})[i]
+    if id then return Row(id) end
+end
+function GetAchievementCriteriaInfoByID(ach, id)
+    criteriaCalls = criteriaCalls + 1
+    if criteriaError then error("criteria") end
+    for _, own in ipairs(ofAch[ach] or {}) do if own == id then return Row(id) end end
+end
+function ElwynnCriterion(key) return ns.MapExploreCriteria[1228][key] end
 function tinsert(t, v) t[#t + 1] = v end
 GameTooltip_Hide = function() end
 function View(u, v, hu, hv, zoom) for _, fn in ipairs(S.viewHooks) do fn(u, v, hu, hv, zoom) end end
@@ -321,6 +386,127 @@ class ModuleTests(unittest.TestCase):
         self.lua.eval("events.ACHIEVEMENT_EARNED")()
         self.view(8)
         self.assertEqual(len(items(self.made["explore%d" % ELWYNN].pins)), 0)
+
+    # ---- the achievement criteria, asked first (spec 3.1)
+    def keys(self):
+        return sorted(k for k, _ in items(self.lua.eval("ns.MapExplore.pieces[%d]" % ELWYNN_ART)))
+
+    def criterion(self, key, completed, who=None):
+        self.lua.execute("local id, c, who = ... criteria[id] = { c, who }", self.lua.eval("ElwynnCriterion")(key), completed, who)
+
+    def elwynn_pins(self):
+        self.mod.db.explore = True
+        self.view(8)
+        return len(items(self.made["explore%d" % ELWYNN].pins))
+
+    def test_a_criterion_done_hides_its_piece(self):
+        # (the map's test says nothing explored; the criterion, done with no one named, is this character's)
+        self.criterion(self.keys()[0], True)
+        self.assertEqual(self.elwynn_pins(), self.pieces - 1)
+
+    def test_a_criterion_done_by_this_character(self):
+        self.criterion(self.keys()[0], True, "Tester")
+        self.criterion(self.keys()[1], True, "Tester Brightwood")      # (a surname on one side only)
+        self.assertEqual(self.elwynn_pins(), self.pieces - 2)
+
+    def test_a_criterion_done_by_another_character_hides_nothing(self):
+        self.criterion(self.keys()[0], True, "Someone")
+        self.criterion(self.keys()[1], True, "Testerson")
+        self.assertEqual(self.elwynn_pins(), self.pieces)
+
+    def test_criteria_of_an_achievement_another_character_earned_hide_nothing(self):
+        # (earned by another of the account's characters: the criteria read done are the account's)
+        self.earned(False)
+        for key in self.keys(): self.criterion(key, True)
+        self.assertEqual(self.elwynn_pins(), self.pieces)
+
+    def test_a_false_criterion_doesnt_override_the_map(self):
+        # (a criteria API not per character, or not kept up: the map's test still says explored)
+        key = self.keys()[0]
+        self.criterion(key, False)
+        self.lua.eval("unexplored")[key] = False
+        self.assertEqual(self.elwynn_pins(), self.pieces - 1)
+
+    def test_no_by_id_the_criteria_read_in_order(self):
+        self.lua.execute("GetAchievementCriteriaInfoByID = nil")
+        self.criterion(self.keys()[0], True)
+        self.assertEqual(self.elwynn_pins(), self.pieces - 1)
+
+    def test_a_criteria_error_falls_through_to_the_map(self):
+        self.lua.execute("criteriaError = true")
+        key = self.keys()[0]
+        self.lua.eval("unexplored")[key] = False
+        self.assertEqual(self.elwynn_pins(), self.pieces - 1)
+
+    def test_option_off_no_criteria_asked(self):
+        self.mod.db.explore = False
+        self.lua.execute("mapShown = true")
+        self.view(8)
+        self.mod.RefreshExplore()
+        self.lua.eval("Explored")()
+        self.assertIsNone(self.lua.eval("events.CRITERIA_UPDATE"))
+        self.assertEqual(self.lua.eval("criteriaCalls"), 0)
+        # (on, then off again: let go)
+        self.mod.db.explore = True
+        self.mod.RefreshExplore()
+        self.assertIsNotNone(self.lua.eval("events.CRITERIA_UPDATE"))
+        self.mod.db.explore = False
+        self.mod.RefreshExplore()
+        self.assertIsNone(self.lua.eval("events.CRITERIA_UPDATE"))
+
+    def timers(self):
+        """C_Timer.After held until run: returns the queue (each { seconds, fn })"""
+        self.lua.execute("timers = {} C_Timer.After = function(s, fn) timers[#timers + 1] = { s, fn } end")
+        return self.lua.eval("timers")
+
+    def run_timers(self):
+        self.lua.execute("local list = timers timers = {} for _, t in ipairs(list) do t[2]() end")
+
+    def test_criteria_updates_once_a_second_and_only_your_zone(self):
+        self.lua.execute("mapShown = true")
+        self.assertEqual(self.elwynn_pins(), self.pieces)
+        timers = self.timers()
+        self.criterion(self.keys()[0], True)
+        before = self.lua.eval("criteriaCalls")
+        for _ in range(20): self.lua.eval("events.CRITERIA_UPDATE")()
+        self.assertEqual(len(items(timers)), 1)
+        self.assertEqual(timers[1][1], 1)
+        self.assertEqual(self.lua.eval("criteriaCalls"), before)       # (nothing asked until it's due)
+        self.run_timers()
+        self.view(8)
+        self.assertEqual(len(items(self.made["explore%d" % ELWYNN].pins)), self.pieces - 1)
+        # (Elwynn's pieces asked again, counted then made, and no other zone's)
+        self.assertLessEqual(self.lua.eval("criteriaCalls") - before, 2 * self.pieces)
+        # (the next burst: one more)
+        for _ in range(5): self.lua.eval("events.CRITERIA_UPDATE")()
+        self.assertEqual(len(items(self.lua.eval("timers"))), 1)
+
+    def test_criteria_update_in_a_cave_of_the_zone(self):
+        self.lua.execute("mapShown = true here = 9001")
+        self.assertEqual(self.elwynn_pins(), self.pieces)
+        self.timers()
+        self.criterion(self.keys()[0], True)
+        self.lua.eval("events.CRITERIA_UPDATE")()
+        self.run_timers()
+        self.view(8)
+        self.assertEqual(len(items(self.made["explore%d" % ELWYNN].pins)), self.pieces - 1)
+
+    def test_criteria_update_with_the_map_closed_asked_as_it_opens(self):
+        self.mod.db.explore = True
+        self.lua.execute("mapShown = true WorldMapFrame.onShow()")    # (the session's first opening, then closed)
+        self.assertEqual(self.elwynn_pins(), self.pieces)
+        self.lua.execute("mapShown = false")
+        self.timers()
+        self.criterion(self.keys()[0], True)
+        before = self.lua.eval("criteriaCalls")
+        self.lua.eval("events.CRITERIA_UPDATE")()
+        self.run_timers()
+        self.assertEqual(self.lua.eval("criteriaCalls"), before)       # (closed: nothing asked)
+        self.lua.execute("mapShown = true WorldMapFrame.onShow()")
+        self.run_timers()
+        self.view(8)
+        self.assertEqual(len(items(self.made["explore%d" % ELWYNN].pins)), self.pieces - 1)
+        self.assertLessEqual(self.lua.eval("criteriaCalls") - before, 2 * self.pieces)   # (only your zone asked)
 
     def load(self, keep):
         """Explore.lua again, with KEEP_LINES set to `keep`"""

@@ -302,6 +302,15 @@ Fed the view (centre, half extents, zoom) on every pan and zoom (`S.SetView`):
   minimap-button art. Click: the map and its menu; right-click: the options window.
 - `Routes.lua`: boat and zeppelin routes as evenly spaced dots along the real paths, in
   nested densities; Alliance blue, others red; quiet until the cursor comes near one.
+- `Explore.lua`: "Show places to explore" (WoW Forever's toc only; off unless turned on): for each zone's
+  "Explore <zone>" achievement, the pieces you haven't explored (`Data/Forever/Explore.lua`), each with a gold
+  outline and a pin, made per zone in view; further out, a count per zone. A piece is explored when, in this
+  order: its criterion (`Data/Forever/ExploreCriteria.lua`) is done for this character
+  (`GetAchievementCriteriaInfoByID`, else the achievement's criteria read in order; not when it names another
+  character, or the achievement was earned by another), else the zone's achievement is this character's, else
+  the game lists it explored on the zone's map (it, one at its place, or its own ground). A "no" from the first
+  two never decides. `CRITERIA_UPDATE` is listened to only with the option on: at most once a second, and then
+  only the zone you're in is asked again.
 - `Nav.lua`: find me, reopening where you left off, the waypoint followed (Blizzard's user
   waypoint, else OpenMap's own, and TomTom's), search (zones, dungeons, flight masters), group
   members off the map underneath.

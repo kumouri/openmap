@@ -18,7 +18,12 @@ game's "Explore <zone>" achievements (`Achievement`, `CriteriaTree`, `Criteria` 
 `WorldMapOverlay`), each piece's trigger ground (the terrain's map chunks tagged with one of the
 overlay's own areas, not their child areas), its outline and where to go. The terrain is read from
 the game's install with `OPENMAP_WOW` (`tools/casc`), else fetched from wago.tools into the cache.
+It also writes `OpenMap/Data/Forever/ExploreCriteria.lua`: each piece's criteria ID (the
+`Criteria` row whose asset is the piece's overlay), which `Map/Explore.lua` asks the game about
+first. It stops if a piece has no criterion or two. `--criteria-only` writes just that file, from
+four small tables and no terrain; every piece of the `Explore.lua` already there must get one.
 
 ```bash
 OPENMAP_WOW="<World of Warcraft folder>" python -P tools/map-data/explore.py <cache dir> [build]
+python -P tools/map-data/explore.py <cache dir> [build] --criteria-only
 ```

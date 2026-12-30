@@ -1,5 +1,14 @@
 # OpenMap changelog
 
+## Unreleased
+
+### Fixed
+
+- **Show places to explore asks the Explore achievement first**: a place whose achievement criterion this
+  character has done is no longer listed, even where the map's own record of what's explored still shows it.
+  A criterion done by another of your characters, or one of an achievement another character earned, doesn't
+  count. Where the achievement doesn't say, the map decides, as before.
+
 ## v0.8.19.2 (2026-12-16)
 
 ### Fixed

@@ -48,7 +48,7 @@ AI coding agents: read [AGENTS.md](../AGENTS.md) too.
    python -P tools/offline-test/gate.py     # the art fading in on the window's opening, not on each showing (S.Gate)
    python -P tools/offline-test/fog.py      # unexplored land darkened as one (Shade.Fog, MapFog)
    python -P tools/offline-test/chart.py    # the sea chart's layout: Chart.lua as tools/map-chart/layout.py
-   python -P tools/offline-test/explore.py  # places to explore: Explore.lua's pieces are the map's own, Map/Explore.lua with the option off and on
+   python -P tools/offline-test/explore.py  # places to explore: Explore.lua's pieces are the map's own, each with its criterion (ExploreCriteria.lua), Map/Explore.lua with the option off and on
    python -P tools/offline-test/friends.py  # friends and guild on the map: what Friends.lua hears and sends
    python -P tools/offline-test/padfriends.py  # the controller view: friends and guild set up with it, A on an icon with nothing to press
    python -P tools/offline-test/version.py  # a newer OpenMap out: which versions heard count, told once a session; Pins.lua's "V1"
