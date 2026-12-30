@@ -1,11 +1,12 @@
 """Offline performance test: the stitched map's work per frame while zooming out (Lua 5.1).
 
-Usage:  python -P tools/offline-test/perf.py [--table | --opening]   (OPENMAP_CLIENT: the client, tools/clients.py)
+Usage:  python -P tools/offline-test/perf.py [--table | --opening | --places]   (OPENMAP_CLIENT: the client, tools/clients.py)
 Needs:  pip install lupa
 
 --opening: the session's first opening at a few zooms instead, its first frame (each a fresh runtime): the
 baked zone tiles it makes and their files' size, regions made, calls, Lua ms. (Run it with main's Stitch.lua
 too for the before.)
+--places: the zoom out with Show places to explore on (its outlines, pins and names), and each step's names.
 
 The game's map tables (UiMap*, wago.tools) aren't in the repo, so world.py can't run without them. This
 builds a world of its own from what is: the zones in Grade.lua laid out in a grid over two continents,
@@ -122,7 +123,7 @@ do
 	end
 end
 
-function PERF(ns, zooms, start, unexplored, terrain, terrainAll, openFrames)
+function PERF(ns, zooms, start, unexplored, terrain, terrainAll, openFrames, places)
 	local S = ns.MapStitch
 	local out = { rows = {} }
 	if terrain then
@@ -133,6 +134,14 @@ function PERF(ns, zooms, start, unexplored, terrain, terrainAll, openFrames)
 	local view = CreateFrame("Frame", nil, UIParent)
 	local canvas = CreateFrame("Frame", nil, view)
 	if not S.Build(canvas, 100, 80, 2000) then return { built = false } end
+	-- places: "Show places to explore" on, the view's icon layer { w, h } px (the names are laid out in its px), and
+	-- areaNames the game's names of the places' areas (C_Map.GetAreaInfo)
+	if places then
+		ns:GetModule("worldmap").db.explore = true
+		local _, pinRoot = S.Roots()
+		pinRoot:SetSize(places[1], places[2])
+		C_Map.GetAreaInfo = function(id) return places.areaNames[id] end
+	end
 	local st = S.stats
 	out.stats = { zones = st.zones, tiles = st.tiles, overlays = st.overlays, pins = st.pins, frames = #FRAMES }
 	S.Layout(S.WORLD)
@@ -171,6 +180,22 @@ function PERF(ns, zooms, start, unexplored, terrain, terrainAll, openFrames)
 	-- the view's centre: a zone's middle, so a zoom out starts in one zone and ends on the whole world
 	local l, r, t, b = S.Rect(start)
 	local cu, cv = (l + r) / 2, (t + b) / 2
+	-- the places' spots made, their names, and the names shown (on a shown pin, in a shown set)
+	local function places_now()
+		local spots, names, seen = 0, 0, 0
+		for key, set in pairs(S.PinSets()) do
+			if key:match("^explore%d") then
+				for _, pin in ipairs(set.pins) do
+					spots = spots + 1
+					if pin.omName then
+						names = names + 1
+						if pin.omName:IsShown() and pin:IsShown() and set.frame:IsShown() then seen = seen + 1 end
+					end
+				end
+			end
+		end
+		return spots, names, seen
+	end
 	local function step(z, frames)
 		zNow = z
 		local before, made0 = collectgarbage("count"), #FRAMES
@@ -183,7 +208,8 @@ function PERF(ns, zooms, start, unexplored, terrain, terrainAll, openFrames)
 		local calls, by = CALLS.n, CALLS.by
 		local kb = collectgarbage("count") - before
 		local drawn, placed, icons = census()
-		return { zoom = z, drawn = drawn, placed = placed, icons = icons, calls = calls, ms = ms, kb = kb, by = by, made = #FRAMES - made0,
+		local spots, names, seen = places_now()
+		return { spots = spots, names = names, seen = seen, zoom = z, drawn = drawn, placed = placed, icons = icons, calls = calls, ms = ms, kb = kb, by = by, made = #FRAMES - made0,
 			baked = CALLS.baked, bakedFiles = CALLS.bakedFiles }
 	end
 	-- the map open at the first zoom (settled: its files in), then the zoom out. (The opening's baked tiles
@@ -273,6 +299,37 @@ def run(unexplored="show"):
     return rows, stats, [errs[i] for i in range(1, len(errs) + 1)]
 
 
+def area_names():
+    """the places' areas' names, as Data/Forever/Explore.lua's comments give them (each piece's first area)"""
+    src = read(os.path.join(ROOT, "Data", "Forever", "Explore.lua"))
+    return {int(a): n.strip() for a, n in re.findall(r"= \{ \d+, \{ (\d+)[^\n]*\},\s+-- ([^\n]+)", src)}
+
+
+# "Show places to explore" on with its names, the continents fully unexplored (the stub's game has nothing explored):
+# the same zoom out, through ZONE_FROM (Explore.lua), where the zones in view get their outlines, pins and names. The
+# view is the map's size on the stub's screen (1002 x 668, the world art's: the whole world fits at zoom 1), the
+# names are the game's (Explore.lua's comments)
+PLACES_FROM = 3                 # (Explore.lua's ZONE_FROM)
+PLACES_VIEW = (1002, 668)
+
+
+def places_arg(L):
+    return L.table_from({1: PLACES_VIEW[0], 2: PLACES_VIEW[1], "areaNames": L.table_from(area_names())})
+
+
+def run_places():
+    """the zoom out's rows with places on, each with its spots, names and names shown"""
+    L, ns = load_runtime()
+    res = L.eval("PERF")(ns, L.table_from(zooms()), 1429, "show", None, None, None, places_arg(L))
+    if res["built"] is False: raise RuntimeError("the world did not build")
+    rows = []
+    for i in range(1, len(res["rows"]) + 1):
+        r = res["rows"][i]
+        rows.append({k: r[k] for k in ("zoom", "drawn", "placed", "icons", "calls", "ms", "kb", "made", "spots", "names", "seen")})
+    errs = L.eval("ERRORS")
+    return rows, [errs[i] for i in range(1, len(errs) + 1)]
+
+
 def run_shown(terrain, terrain_all=False, start=START_ZOOM):
     """the zone layers' visibility at a settled view, with terrain view off or on"""
     L, ns = load_runtime()
@@ -325,6 +382,46 @@ BUDGETS = {
     "show": {"drawn": 460, "placed": 1120, "calls": 1330, "made": 160},
     "hide": {"drawn": 735, "placed": 1020, "calls": 4100, "made": 160},
 }
+# ... and "show" with Show places to explore on (run_places), measured the same way. It's far over "show" in the steps
+# where zones come into view at ZONE_FROM: each zone's outlines are made in one step (a line and an anchor a point,
+# 1,250 lines for 8 zones here) and their anchors are laid out with the art's. The names are a font string a spot
+# on top of that (one made per pooled pin, ever: 104 here), and a call or two a step where the zoom moves them
+PLACES_BUDGET = {"drawn": 255, "placed": 2360, "calls": 9900, "made": 1590}
+
+
+class PlacesNames(unittest.TestCase):
+    """Show places to explore on: the zones' outlines, pins and names made through the zoom out, held to its own budget"""
+    @classmethod
+    def setUpClass(cls):
+        cls.rows, cls.errors = run_places()
+
+    def test_no_lua_errors(self):
+        self.assertEqual(self.errors, [])
+
+    def test_names_drawn(self):
+        # (one a spot, the game's area names, and some shown, not all: crowded at the zoom they show from)
+        self.assertGreater(len(area_names()), 400)
+        at = [r for r in self.rows if r["zoom"] >= PLACES_FROM]
+        self.assertTrue(at and max(r["spots"] for r in at) > 50, table(self.rows))
+        for r in self.rows: self.assertEqual(r["names"], r["spots"], r)
+        near = min(at, key=lambda r: r["zoom"])
+        self.assertGreater(near["seen"], 0, near)
+        self.assertLess(near["seen"], near["names"], near)
+        # (none shown once further out than they show from)
+        self.assertEqual(self.rows[-1]["seen"], 0, self.rows[-1])
+
+    def test_budgets(self):
+        for key, limit in PLACES_BUDGET.items():
+            worst = max(r[key] for r in self.rows)
+            self.assertLessEqual(worst, limit, "places on, %s: %s in one step of a zoom out, budget %s\n%s" % (key, worst, limit, table(self.rows)))
+
+    def test_a_settled_view_costs_nothing(self):
+        # (the names laid out once for a zoom: the same view again touches none. Eight steps: the map's own names
+        # are still being lettered, one a call, through the first few at this zoom)
+        L, ns = load_runtime()
+        res = L.eval("PERF")(ns, L.table_from([PLACES_FROM] * 8), 1429, "show", None, None, None, places_arg(L))
+        self.assertGreater(res["rows"][8]["seen"], 0)
+        self.assertEqual(res["rows"][8]["calls"], 0)
 
 
 class ZoomOut(unittest.TestCase):
@@ -400,6 +497,13 @@ if __name__ == "__main__":
             print("worst:", {k: round(max(r[k] for r in rows), 1) for k in ("drawn", "placed", "calls", "made", "ms", "kb")}, "\n")
             bad = bad or bool(errs)
         sys.exit(1 if bad else 0)
+    if "--places" in sys.argv:
+        rows, errs = run_places()
+        print("show places to explore on (spots, names, names shown):", [(r["zoom"], r["spots"], r["names"], r["seen"]) for r in rows])
+        print(table(rows))
+        for e in errs: print("ERROR:", e[:1500])
+        print("worst:", {k: round(max(r[k] for r in rows), 1) for k in ("drawn", "placed", "calls", "made", "ms", "kb")})
+        sys.exit(1 if errs else 0)
     if "--opening" in sys.argv:
         print("the session's first opening, its first frame (baked zone tiles, on the stub's 1920 x 1080 screen):")
         print(opening_table())

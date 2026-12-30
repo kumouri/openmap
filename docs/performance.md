@@ -21,3 +21,16 @@ A view that hasn't changed makes no calls (tested), so the cost is in the steps 
 
 `BUDGETS` in perf.py is what the code does now, 10% over. A change that makes a step of a zoom out
 draw, anchor, touch or make more regions than that fails; when a change takes work away, lower them.
+
+## Show places to explore
+
+`PLACES_BUDGET` is the same zoom out with "Show places to explore" on, the continents unexplored,
+measured the same way (`perf.py --places` prints it). It's well over the zone's own budget where
+zones come into view at `ZONE_FROM`: each zone's outlines are made in one step, a line and an
+anchor a point (about 1,250 lines and 1,400 regions made in one step here, 8,700 calls). That was
+so before the names; making a zone's outlines over a few frames would take it down.
+
+The names add a font string a spot, made once per pooled pin and kept with it (104 here), and a
+call or two in a step where the zoom moves one. They're laid out only when the zoom crosses a scale
+where two of them (or a name and a spot) start or stop overlapping, never on a pan or a still
+view: a settled view with places on touches nothing (tested).

@@ -62,7 +62,7 @@ AI coding agents: read [AGENTS.md](../AGENTS.md) too.
    python -P tools/offline-test/window.py   # the window: the quest log's spacer and the clamp, laid out in order (Window.lua)
    python -P tools/offline-test/arrow.py    # your arrow: its size and "Your arrow over everything" (Stitch.lua, WorldMap.lua)
    python -P tools/offline-test/bosses.py   # boss pins' data: each on one of its dungeon's floors, on the picture
-   python -P tools/offline-test/perf.py     # a zoom out's work: regions drawn, anchored, touched and made per step, against budgets (docs/performance.md)
+   python -P tools/offline-test/perf.py     # a zoom out's work: regions drawn, anchored, touched and made per step, against budgets (docs/performance.md); also with places to explore on
    python -P tools/offline-test/questie.py  # Questie's icons found as a LibStub library (to 12.7) and a module (12.8)
    python -P tools/offline-test/quests.py   # your quests' icons: on the usual map and in the controller view (PadView.lua)
    python -P tools/offline-test/showing.py  # OpenMapAPI.Showing: which of OpenMap's maps is on screen, who's told and when
