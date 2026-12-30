@@ -257,6 +257,9 @@ local function Rows()
 		optRow(L["Hide world markers in instances"], "hideWorldPinsInInstances", Icon("INV_Misc_Map_01")),
 		optRow(L["Your drawings"], "sketchShown", Icon("INV_Feather_04")),
 	}
+	-- (a tour paused, TomTom's arrow put on another waypoint: resumed from here, first in the list; Tour.lua)
+	local tour = mod.TourMenuRow and mod.TourMenuRow(row)
+	if tour then table.insert(rows, 2, tour) end
 	if mod.defaults.allQuests ~= nil then        -- (Quests.lua: WoW Forever's toc loads it, retail's doesn't)
 		rows[#rows + 1] = optRow(L["Quests from every zone"], "allQuests", { atlas = "UI-QuestPoi-QuestNumber", texture = "Interface\\GossipFrame\\ActiveQuestIcon" })
 		-- (in the menu too, not only in Options: it's where a player looked for it first, #646)
