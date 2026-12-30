@@ -1,10 +1,14 @@
 --------------------------------------------------------------------------------
 -- Places to explore (the menu's "Show places to explore", off until turned on): for each zone's
 -- "Explore <zone>" achievement, the pieces of the zone's map you haven't explored yet, each with a
--- soft gold outline of the ground that explores it and a pin where to go (ns.MapExplore, from
--- tools/map-data/explore.py). Further out, each zone with places left shows how many.
+-- soft gold outline of the ground that explores it, a pin where to go (ns.MapExplore, from
+-- tools/map-data/explore.py) and the place's name beside the pin, the game's own (its first area's).
+-- Further out, each zone with places left shows how many.
 --   pieces   the map's own (Stitch.lua's S.Pieces): what's explored is what the map draws as explored
---   cheap    a zone's outlines and pins are made only once it's in view at the zoom they show from,
+--   names    the biggest piece's first: one that would cover a name already shown in its zone, or another of
+--            its spots, waits for a closer zoom. Laid out again only when the zoom crosses one where that turns,
+--            not on every frame of a zoom, nor on a pan (pins keep their size on screen)
+--   cheap    a zone's outlines, pins and names are made only once it's in view at the zoom they show from,
 --            and made again only when something there is explored; nothing while the map is closed
 -- WoW Forever's toc only: a client without Explore.lua's data has no option and nothing drawn.
 --------------------------------------------------------------------------------
@@ -19,18 +23,20 @@ mod.defaults.explore = false    -- places still to explore for each zone's Explo
 
 if not DATA then return end
 
-local ZONE_FROM = 3             -- zoom the outlines and pins show from; the zones' counts until then
+-- (tools/map-preview/render.py mirrors these: keep its EXPLORE_* in step)
+local ZONE_FROM = 3             -- zoom the outlines, pins and names show from; the zones' counts until then
 local GOLD = { 1, 0.82, 0.25 }
 local LINE, LINE_ALPHA = 2, 0.55   -- the outline: px on screen, alpha
 local SPOT = { atlas = "WhiteCircle-RaidBlips", texture = "Interface\\Buttons\\WHITE8X8", size = 12, color = { GOLD[1], GOLD[2], GOLD[3], 0.95 } }
 local COUNT = { atlas = "WhiteCircle-RaidBlips", texture = "Interface\\Buttons\\WHITE8X8", size = 20, color = { 0.12, 0.09, 0.04, 0.85 } }
+local NAME_GAP, NAME_PAD = 2, 2 -- a name: px from its pin, and px kept clear round it from another
 
-local zones = {}                -- mapID -> { ach, art, keys = { key, ... }, set, dirty }
+local zones = {}                -- mapID -> { ach, art, keys = { key, ... }, set, dirty, names = { pin, ... }, lo, hi }
 for ach, a in pairs(DATA.achievements) do
 	local keys = {}
 	for key in pairs(DATA.pieces[a[2]] or {}) do keys[#keys + 1] = key end
 	table.sort(keys)
-	zones[a[1]] = { mapID = a[1], ach = ach, art = a[2], keys = keys, dirty = true }
+	zones[a[1]] = { mapID = a[1], ach = ach, art = a[2], keys = keys, dirty = true, names = {} }
 end
 local counts                    -- the zones' counts (a pin set), further out
 local view                      -- the last view: { u, v, hu, hv, zoom }
@@ -125,6 +131,7 @@ local function SpotEnter(pin)
 	GameTooltip:SetOwner(pin, "ANCHOR_RIGHT")
 	local info = C_Map.GetAreaInfo(pin.area)
 	GameTooltip:AddLine(info or "?", GOLD[1], GOLD[2], GOLD[3])
+	if pin.indoor then GameTooltip:AddLine(L["Indoors: a cave or a building"], 0.6, 0.6, 0.6) end
 	ProgressLine(pin.mapID)
 	GameTooltip:Show()
 end
@@ -147,16 +154,110 @@ local function Decode(s, i)
 	return ((B64[s:byte(i)] or 0) * 64 + (B64[s:byte(i + 1)] or 0)) / 4095 * 1.25 - 0.125
 end
 
--- a zone's outlines and pins, for the pieces it has still to explore
+-- a place's name, right of its spot: a font string on the pin, made once a pin and kept with it in its set's pool
+-- (none made on a redraw, and hidden with the pin when it's let go). GameFontNormal's size in the overlay's gold
+-- with a dark shadow, as the zone names on Blizzard's map. Hidden until its zone's names are laid out (Place)
+local function Name(pin, text)
+	local fs = pin.omName
+	if not fs then
+		fs = pin:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		fs:SetPoint("LEFT", pin, "RIGHT", NAME_GAP, 0)
+		fs:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+		fs:SetShadowColor(0, 0, 0, 1)
+		fs:SetShadowOffset(1, -1)
+		pin.omName = fs
+	end
+	fs:SetText(text)
+	fs:Hide()
+	pin.omShown = false
+	pin.omW = (fs:GetStringWidth() or 0) + NAME_PAD
+	pin.omH = (fs:GetStringHeight() or 0) + NAME_PAD
+end
+
+-- the least scale (k: pin px across the whole world, u 0 to 1) at which two names' boxes are apart: each starts at its
+-- pin (the same px right of it for every pin) and is centred on it down. (A pin keeps its size on screen, so their
+-- distance grows with the zoom and their boxes don't: whether two overlap is the scale against this alone)
+local aspect = 1                -- the world's height over its width, in units: down a unit is `aspect` across one
+local function Apart(p, q)
+	local du, dv = q.u - p.u, math.abs(q.v - p.v) * aspect
+	local across = du > 0 and p.omW / du or du < 0 and q.omW / -du or math.huge
+	local down = dv > 0 and (p.omH + q.omH) / 2 / dv or math.huge
+	return math.min(across, down)
+end
+-- the scales between which name q's box covers spot s, another place's (nil: never). Only a spot right of q's can:
+-- from where the spot's right edge passes the name's start, until the spot is past its end or off it down
+local SPOT_HALF = SPOT.size / 2
+local function Covers(q, s)
+	local du = s.u - q.u
+	if du <= 0 then return end
+	local from, to = NAME_GAP / du, (2 * SPOT_HALF + NAME_GAP + q.omW) / du
+	local dv = math.abs(s.v - q.v) * aspect
+	if dv > 0 then to = math.min(to, (q.omH / 2 + SPOT_HALF) / dv) end
+	if to > from then return from, to end
+end
+
+-- a zone's names at scale k, the biggest piece's first: one whose box would cover a name shown already, or another
+-- place's spot, waits for a closer zoom. lo / hi: the scales between which this stays as it is (the nearest at
+-- which a name and a name or a spot turn)
+local function Place(z, k)
+	local names, spots, lo, hi = z.names, z.set.pins, 0, math.huge
+	for i = 1, #names do
+		local q, free = names[i], true
+		for j = 1, i - 1 do
+			local p = names[j]
+			local t = Apart(p, q)
+			if t <= k then
+				if t > lo then lo = t end
+			else
+				if t < hi then hi = t end
+				if p.omShown then free = false end
+			end
+		end
+		for _, s in ipairs(spots) do
+			local from, to = Covers(q, s)
+			if from then
+				if from <= k then lo = math.max(lo, from) else hi = math.min(hi, from) end
+				if to <= k then lo = math.max(lo, to) else hi = math.min(hi, to) end
+				if k > from and k < to then free = false end
+			end
+		end
+		if q.omShown ~= free then
+			q.omShown = free
+			q.omName:SetShown(free)
+		end
+	end
+	z.lo, z.hi = lo, hi
+end
+
+-- the biggest piece first: by its art's box (its key's width x height: the overlay texture's own size, an indoor
+-- piece's too), then by its key, so the same names win every time
+local function Bigger(a, b)
+	if a.omSize ~= b.omSize then return a.omSize > b.omSize end
+	return a.omKey < b.omKey
+end
+
+-- the view's scale for the names: pin px across the whole world (nil before the map's view has a size)
+local function NameScale(hu)
+	local _, pinRoot = S.Roots()
+	local w = pinRoot and pinRoot:GetWidth()
+	if not (w and w > 0 and hu and hu > 0) then return end
+	return w / (2 * hu) / (S.iconScale or 1)
+end
+
+-- a zone's outlines, pins and names, for the pieces it has still to explore
 local function BuildZone(mapID, z)
 	z.dirty = false
 	exploredNow[mapID] = nil
 	local set = z.set or S.PinSet("explore" .. mapID, ZONE_FROM, 2)
 	z.set = set
 	S.ClearPinSet(set)
+	wipe(z.names)
+	z.lo, z.hi = nil, nil
 	local l, r, t, b = S.Rect(mapID)
 	if not l then return end
 	local w, h = r - l, b - t
+	local sw, sh = S.Size()
+	aspect = sw and sh and sw > 0 and sh / sw or 1
 	for _, key in ipairs(z.keys) do
 		local p = DATA.pieces[z.art][key]
 		if Unexplored(mapID, key) then
@@ -170,11 +271,21 @@ local function BuildZone(mapID, z)
 				S.AddPath(set, pts, LINE, GOLD[1], GOLD[2], GOLD[3], LINE_ALPHA)
 			end
 			local pin = S.AddPin(set, l + p[3] * w, t + p[4] * h, SPOT)
-			pin.area, pin.mapID = p[2][1], mapID
+			pin.area, pin.mapID, pin.indoor = p[2][1], mapID, p.indoor
 			pin:SetScript("OnEnter", SpotEnter)
 			pin:SetScript("OnLeave", GameTooltip_Hide)
+			local name = C_Map.GetAreaInfo(p[2][1])
+			if name and name ~= "" then
+				Name(pin, name)
+				local pw, ph = strsplit(":", key)
+				pin.omSize, pin.omKey = (tonumber(pw) or 0) * (tonumber(ph) or 0), key
+				z.names[#z.names + 1] = pin
+			elseif pin.omName then
+				pin.omName:Hide()
+			end
 		end
 	end
+	table.sort(z.names, Bigger)
 end
 
 -- the zones' counts of places left, at their middles (cheap: one pin a zone, made again on a change)
@@ -209,18 +320,23 @@ local KEEP_LINES = 1500
 local tick = 0
 local function Let(z)
 	S.ClearPinSet(z.set)
+	wipe(z.names)
+	z.lo, z.hi = nil, nil
 	z.dirty = true
 end
 local function Update()
 	if not view then return end
 	local u, v, hu, hv, zoom = view[1], view[2], view[3], view[4], view[5]
 	local near = (zoom or 0) >= ZONE_FROM * 0.8
+	local k = near and NameScale(hu)
 	tick = tick + 1
 	local kept, oldest = 0, {}
 	for mapID, z in pairs(zones) do
 		local l, r, t, b = S.Rect(mapID)
 		local here = near and l and r > u - hu and l < u + hu and b > v - hv and t < v + hv or false
 		if here and z.dirty then BuildZone(mapID, z) end
+		-- (laid out again only once the scale has crossed one where a name and a name or a spot turn)
+		if here and k and z.names[1] and not (z.lo and k >= z.lo and k < z.hi) then Place(z, k) end
 		if z.set and z.set.on ~= here then S.SetPinSetOn(z.set, here) end
 		if here then z.seen = tick end
 		if z.set and not z.dirty then

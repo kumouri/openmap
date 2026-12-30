@@ -34,6 +34,13 @@ pieces left out, the zone's blank art showing (the minimap's detail up close, wh
 Stitch.lua covers too, isn't drawn here, nor are unfound cities hidden). Both take in
 the places a painted gap shows that no zone map draws (`gapplaces.py`).
 
+`OPENMAP_EXPLORE="Elwynn Forest;Stranglethorn Vale"` (or `*`, every zone) previews "Show places to
+explore" (`Map/Explore.lua`) for those zones as if nothing were explored: from its `ZONE_FROM` each
+place's gold outline, spot and name, laid out as the game does (the biggest place first, none over
+another name or spot in its zone), further out each zone's count. `OPENMAP_EXPLORE_NAMES=0` leaves
+the names out. Icons and type keep their size on screen (an output px for a UI unit); the type is
+the game's own `FRIZQT__.TTF`, fetched into the texture cache like the art.
+
 `--bake-zones` rewrites `Media/Textures/MapZones` and `Data/ZoneArt.lua`: every zone's art as
 `Stitch.lua` draws it at full detail (its layers, in its order, through its masks, at the default
 colour settings), on the world in 512-px tiles (BLP, DXT5, or DXT1 for a tile with no clear pixel, mipmapped: `tools/map-textures/blp.py`),

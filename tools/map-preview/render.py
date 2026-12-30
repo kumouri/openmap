@@ -103,8 +103,9 @@ def local(fid, p):
     open(p, "wb").write(data)
     return True
 
-def fetch(fid):
-    p = os.path.join(cache, "%d.blp" % fid)
+def fetch(fid, ext="blp"):
+    """a client file by its ID: an image (ext "blp"), else its path in the cache (a font: "ttf")"""
+    p = os.path.join(cache, "%d.%s" % (fid, ext))
     if (not os.path.exists(p) or os.path.getsize(p) == 0) and not local(fid, p):
         if not ENGLISH:
             print("not in the install, fetched from wago.tools (enUS):", fid, flush=True)
@@ -117,6 +118,7 @@ def fetch(fid):
             except Exception as e:
                 print("retry", fid, e, flush=True); time.sleep(2)
         time.sleep(0.1)
+    if ext != "blp": return p
     try:
         return Image.open(p).convert("RGBA")
     except Exception:
@@ -818,8 +820,107 @@ def render(cu, cv, zoom, path):
                     out_rect = (l - BORDER_REACH / W_, r + BORDER_REACH / W_, t - BORDER_REACH / H_, b + BORDER_REACH / H_)
                     place({"id": m["id"], "rect": out_rect}, solid, rim, alpha=UNDISCOVERED[3])
             # ("half": a zone you've been to, its pieces' copies under the cities, above)
-    Image.fromarray((np.clip(out * BRIGHTNESS, 0, 1) * 255).astype(np.uint8)).save(path)
+    img = Image.fromarray((np.clip(out * BRIGHTNESS, 0, 1) * 255).astype(np.uint8))
+    if EXPLORE: img = explore_over(img, cu, cv, zoom, px)    # (over WorldMap.lua's shade, as the icons are)
+    img.save(path)
     print("wrote", path, flush=True)
+
+# "Show places to explore" (Map/Explore.lua): OPENMAP_EXPLORE="Elwynn Forest;Stranglethorn Vale" (or "*", every zone)
+# draws those zones' places as if none were explored: from ZONE_FROM each piece's gold outline, its spot and its
+# name, laid out as Explore.lua's Place does (the biggest piece first; a name over one shown already in its zone, or
+# over another of its spots, is left out); further out each zone's count. OPENMAP_EXPLORE_NAMES=0 leaves the names out (as before they were drawn).
+# Icons and type keep their size on screen: an output px stands for a UI unit. The type is the game's
+# (Fonts\FRIZQT__.TTF, file 615960, read from the install or wago.tools into the cache, never the repo) at
+# GameFontNormal's 12
+EXPLORE = [z for z in os.environ.get("OPENMAP_EXPLORE", "").split(";") if z]
+EXPLORE_NAMES = os.environ.get("OPENMAP_EXPLORE_NAMES", "1") == "1"
+# Explore.lua's constants
+EXPLORE_FROM = 3                                  # ZONE_FROM
+EXPLORE_GOLD = (1, 0.82, 0.25)                    # GOLD
+EXPLORE_LINE, EXPLORE_LINE_ALPHA = 2, 0.55        # LINE, LINE_ALPHA
+EXPLORE_SPOT, EXPLORE_SPOT_ALPHA = 12, 0.95       # SPOT's size and alpha
+EXPLORE_COUNT = 20                                # COUNT's size
+EXPLORE_NAME_GAP, EXPLORE_NAME_PAD = 2, 2         # NAME_GAP, NAME_PAD
+FONT_FILE, FONT_SIZE = 615960, 12                 # GameFontNormal: FRIZQT__.TTF at 12
+
+@functools.lru_cache(None)
+def explore_data():
+    """Data/Explore.lua: { mapID: [ { key, x, y, outline, indoor, name }, ... ] } (name: its comment, the first area's)"""
+    src = open(os.path.join(WM, "Explore.lua"), encoding="utf-8").read()
+    of = {int(a): int(m) for a, m in re.findall(r"^\t\t\[(\d+)\] = \{ (\d+), \d+ \},", src, re.M)}
+    out = {}
+    for key, ach, x, y, rest, name in re.findall(
+            r'\["(\d+:\d+:\d+:\d+)"\] = \{ (\d+), \{ [\d, ]+ \}, ([\d.]+), ([\d.]+)(.*?) \},\s+-- ([^\n]+)', src):
+        outline = re.match(r', "([^"]*)"', rest)
+        out.setdefault(of[int(ach)], []).append({"key": key, "x": float(x), "y": float(y),
+            "outline": outline.group(1) if outline else None, "indoor": "indoor = true" in rest, "name": name.strip()})
+    return out
+
+EXPLORE_B64 = {c: i for i, c in enumerate("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")}
+def explore_decode(s, i):
+    return (EXPLORE_B64.get(s[i], 0) * 64 + EXPLORE_B64.get(s[i + 1], 0)) / 4095 * 1.25 - 0.125
+
+def explore_place(names, k):
+    """Explore.lua's Place: the names shown at scale k (pin px across the whole world), the biggest piece's first,
+    none over a name shown already or another place's spot"""
+    aspect, half = 668 / 1002, EXPLORE_SPOT / 2
+    def apart(p, q):
+        du, dv = q["u"] - p["u"], abs(q["v"] - p["v"]) * aspect
+        across = p["w"] / du if du > 0 else q["w"] / -du if du < 0 else math.inf
+        down = (p["h"] + q["h"]) / 2 / dv if dv > 0 else math.inf
+        return min(across, down)
+    def covers(q, s):
+        du = s["u"] - q["u"]
+        if du <= 0: return False
+        lo, hi = EXPLORE_NAME_GAP / du, (2 * half + EXPLORE_NAME_GAP + q["w"]) / du
+        dv = abs(s["v"] - q["v"]) * aspect
+        if dv > 0: hi = min(hi, (q["h"] / 2 + half) / dv)
+        return lo < k < hi
+    shown = []
+    for q in sorted(names, key=lambda n: (-n["size"], n["key"])):
+        if all(apart(p, q) <= k for p in shown) and not any(covers(q, s) for s in names): shown.append(q)
+    return shown
+
+def explore_over(img, cu, cv, zoom, px):
+    """the places to explore over a finished render (OPENMAP_EXPLORE)"""
+    from PIL import ImageDraw, ImageFont
+    W_, H_ = 1002.0, 668.0
+    data = explore_data()
+    by_name = {m["name"]: m for m in zones}
+    picked = [m for m in zones if m["id"] in data] if EXPLORE == ["*"] else [by_name[z] for z in EXPLORE if z in by_name]
+    X = lambda u: (u * W_ - cu * W_) * px + OW / 2
+    Y = lambda v: (v * H_ - cv * H_) * px + OH / 2
+    gold = tuple(int(c * 255) for c in EXPLORE_GOLD)
+    font = ImageFont.truetype(fetch(FONT_FILE, "ttf"), FONT_SIZE)
+    lines, icons = Image.new("RGBA", img.size, (0, 0, 0, 0)), Image.new("RGBA", img.size, (0, 0, 0, 0))
+    dl, d = ImageDraw.Draw(lines), ImageDraw.Draw(icons)
+    for m in picked:
+        l, r, t, b = m["rect"]
+        if zoom < EXPLORE_FROM:                           # the zone's count, at its middle
+            x, y, rr = X((l + r) / 2), Y((t + b) / 2), EXPLORE_COUNT / 2
+            d.ellipse((x - rr, y - rr, x + rr, y + rr), fill=(31, 23, 10, 217))
+            d.text((x, y), str(len(data[m["id"]])), font=ImageFont.truetype(fetch(FONT_FILE, "ttf"), 10), fill=gold + (255,), anchor="mm")
+            continue
+        names = []
+        for p in data[m["id"]]:
+            for loop in (p["outline"] or "").split():
+                pts = [(X(l + explore_decode(loop, i) * (r - l)), Y(t + explore_decode(loop, i + 2) * (b - t)))
+                       for i in range(0, len(loop) - 3, 4)]
+                dl.line(pts + pts[:1], fill=gold + (255,), width=EXPLORE_LINE)
+            w_, h_ = (int(n) for n in p["key"].split(":")[:2])
+            names.append({"key": p["key"], "u": l + p["x"] * (r - l), "v": t + p["y"] * (b - t), "size": w_ * h_,
+                          "text": p["name"], "w": font.getlength(p["name"]) + EXPLORE_NAME_PAD, "h": FONT_SIZE + EXPLORE_NAME_PAD})
+        for n in names:
+            x, y, rr = X(n["u"]), Y(n["v"]), EXPLORE_SPOT / 2
+            d.ellipse((x - rr, y - rr, x + rr, y + rr), fill=gold + (int(EXPLORE_SPOT_ALPHA * 255),))
+        for n in explore_place(names, px * W_) if EXPLORE_NAMES else []:
+            x, y = X(n["u"]) + EXPLORE_SPOT / 2 + EXPLORE_NAME_GAP, Y(n["v"])
+            d.text((x + 1, y + 1), n["text"], font=font, fill=(0, 0, 0, 255), anchor="lm")   # (its shadow)
+            d.text((x, y), n["text"], font=font, fill=gold + (255,), anchor="lm")
+    la = np.asarray(lines).copy()
+    la[..., 3] = (la[..., 3] * EXPLORE_LINE_ALPHA).astype(np.uint8)
+    out = Image.alpha_composite(img.convert("RGBA"), Image.fromarray(la, "RGBA"))
+    return Image.alpha_composite(out, icons).convert("RGB")
 
 #   or name=@Zone Name,zoom (centred on that map; @A+B centres between two maps)
 HATCH_STRIPE = 0.012            # vertical-over-horizontal contrast that marks sea hatching

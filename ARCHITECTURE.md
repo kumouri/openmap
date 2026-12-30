@@ -273,6 +273,14 @@ Fed the view (centre, half extents, zoom) on every pan and zoom (`S.SetView`):
   the estimate).
 - `Townsfolk.lua`: vendors, trainers, rares ... from Questie's NPC database at run time,
   built the first time a kind is turned on.
+- `Explore.lua` (WoW Forever): "Show places to explore", off unless turned on. For each zone's Explore
+  achievement, the pieces you haven't explored (`Data/Explore.lua`, `tools/map-data/explore.py`): from
+  `ZONE_FROM` a gold outline, a spot and the place's name (the game's, its first area's) beside the
+  spot, per zone in view, on pin sets let go past `KEEP_LINES`; further out a count per zone. The names
+  are font strings on the pooled spots, laid out biggest piece first: one that would cover a name shown
+  already in its zone, or another of its spots, waits for a closer zoom. Whether two overlap depends only
+  on the scale (icons keep their size on screen), so they're laid out again only when the zoom crosses a
+  scale where that turns. `tools/map-preview/render.py` draws it (`OPENMAP_EXPLORE`).
 - `Dungeons.lua`: the dungeon and raid entrances (`Data/Places.lua`; Stitch.lua's pin set asks
   `S.BuildDungeonPins`), each with its level range in the game's quest colours for you
   (`mod.LevelColor`, Extras.lua). Click one for Blizzard's map of it in the same window (several at

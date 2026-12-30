@@ -1,5 +1,14 @@
 # OpenMap changelog
 
+## Unreleased
+
+### New
+
+- **Show places to explore names its places**: each place you haven't explored has its name beside its pin,
+  the game's own, in gold like the zone names on the map. Where names would crowd, the biggest places are
+  named first and the rest come in as you zoom closer. A place inside a cave or a building says so in its
+  tooltip.
+
 ## v0.8.19.2 (2026-12-16)
 
 ### Fixed
