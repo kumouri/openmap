@@ -135,13 +135,13 @@ drawn. Each phase is its own branch on top of upstream `main` and its own draft 
 Where a phase needs an earlier one, it's stacked on it. How the PRs go upstream is being arranged
 with upstream's maintainer, so nothing is opened there yet (question 2).
 
-| Phase | Branch | Needs | What it holds |
+| Phase | Branch, PR | Needs | What it holds |
 |---|---|---|---|
-| A. Data | `feat/explore-criteria` | upstream `main` | Each piece's criteria ID, written by `explore.py`; "explored" asks the criterion first (3.1). Then the places: one list of the places left, for the overlay and the tour |
-| B. Names | `feat/explore-names` | upstream `main` | Each place's name beside its pin on the overlay (3.2) |
-| C. Queue | `feat/tour-queue` | A | `Map/Tour.lua`: the queue in TomTom, one stop at a time, and the Pins list's "Follow in order" (3.4) |
-| D. Picker | `feat/tour-picker` | C | The zone picker, its scopes and "Select All Unexplored", and Shift-click to add a place (3.3, 3.5) |
-| E. Planner | `feat/tour-planner` | D | The travel graph, the three-level planner, where to start, and the level warnings (3.6) |
+| A. Data | `feat/explore-criteria`, #2 | upstream `main` | Each piece's criteria ID, written by `explore.py`; "explored" asks the criterion first (3.1). Then the places: one list of the places left, for the overlay and the tour |
+| B. Names | `feat/explore-names`, #6 | upstream `main` | Each place's name beside its pin on the overlay (3.2) |
+| C. Queue | `feat/tour-queue`, #3 | A | `Map/Tour.lua`: the queue in TomTom, one stop at a time, and the Pins list's "Follow in order" (3.4) |
+| D. Picker | `feat/tour-picker`, #4 | C | The zone picker, its scopes and "Select All Unexplored", and Shift-click to add a place (3.3, 3.5) |
+| E. Planner | `feat/tour-planner`, #5 | D | The travel graph, the three-level planner, where to start, and the level warnings (3.6) |
 
 B stands alone: it touches only the overlay's drawing. C doesn't use A's code, but D needs both,
 and a stack is one line, so C sits on A.
@@ -356,6 +356,32 @@ In game (these can't be checked offline):
 - names don't crowd at `ZONE_FROM`;
 - a tour across both continents for a fresh character, and for one who has half explored;
 - TomTom's arrow follows the queue, with `setclosest` left on in TomTom's own settings.
+
+### 3.9 Where the build differs from this plan
+
+Each PR's description has the detail. In short:
+
+- **Files.** The picker and the tour's list are `Map/TourPicker.lua`, and the planner is
+  `Map/TourPlan.lua`. Both are Forever only. `Map/Tour.lua` is in both tocs: the queue and the Pins
+  list's "Follow in order" use no Forever data, and only `explore` stops need Explore.lua.
+- **TomTom.** Stops go in through `AddWaypoint` with `persistent = false`, not `SetCustomWaypoint`,
+  whose arguments are positional in some TomToms.
+- **Explored (A).** The achievement is read before the criteria, because it also says whether the
+  criteria are this character's. Any one step saying "explored" is enough, so the answer is the
+  same as 3.1's order. A criterion's name matches this character's in full, or up to the first space
+  (Forever names carry a surname). `CRITERIA_UPDATE` re-asks only the zone you're in.
+- **Names (B).** A name also waits for a closer zoom when it would cover another place's spot, not
+  only another name. The `perf.py` case has its own budget, `PLACES_BUDGET`: on upstream `main`, the
+  outlines alone already go past the zone-peak budget when a continent's zones come into view. No
+  existing budget was changed.
+- **Shift-click (D).** With a tour running, a place is added at its end, and Re-plan folds it in.
+  With Shortest Path Forever installed, its map handler may take a Shift-click inside an outline
+  first; a Shift-click on the place's pin still works.
+- **The planner (E).** The bind point is the inn OpenMap noted as you bound, else that town's
+  innkeeper in Questie's data, read at run time when it's installed. The hearthstone is used only
+  where it saves at least 5 minutes: without that, the whole-world plan spent it in the first zone to
+  save about a minute. The plan is whichever is cheaper, the improved order or nearest neighbour
+  alone. The constants to tune in game are at the top of `TourPlan.lua`.
 
 ## 4. Rulings
 
