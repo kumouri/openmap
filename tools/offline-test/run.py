@@ -160,6 +160,26 @@ steps = L.eval("""function(ns, scenario)
         end)
         if not ok6 then ERRORS[#ERRORS + 1] = "friends: " .. tostring(e6) end
     end
+    -- the exploration tour's picker and list (TourPicker.lua, Forever's toc only): opened, each scope chosen, a
+    -- tour started and stepped through from the list, closed; retail's has none of it
+    if not pad then
+        local m = ns.modules.worldmap
+        if ns.Client ~= "Forever" and (m.ToggleTourPicker or m.TourShiftPlace) then ERRORS[#ERRORS + 1] = "tour picker: on a client without places to explore" end
+        if m.ToggleTourPicker then
+            local ok8, e8 = pcall(function()
+                m:ToggleTourPicker(true)
+                for _, scope in ipairs({ "continent", "zone", "custom", "all" }) do OpenMapTourPicker.scopes[scope]:GetScript("OnClick")() end
+                OpenMapTourPicker.all:GetScript("OnClick")()
+                OpenMapTourPicker.clear:GetScript("OnClick")()
+                m.TourPickStart("all")
+                RunTimers(2)
+                for _, b in ipairs({ "pause", "pause", "skip", "replan", "stop" }) do OpenMapTour[b]:GetScript("OnClick")() end
+                m:ToggleTourList(false)
+                m:ToggleTourPicker(false)
+            end)
+            if not ok8 then ERRORS[#ERRORS + 1] = "tour picker: " .. tostring(e8) end
+        end
+    end
     if scenario == "pad" then
         -- (Setup never ran: it would have said the stub's map isn't the expected kind)
         local m = ns.modules.worldmap

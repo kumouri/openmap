@@ -558,5 +558,467 @@ class FollowInOrderTests(Base):
         self.assertFalse(self.eval("PinsTour()"))
 
 
+class KeptTests(Base):
+    """what a caller keeps with the tour (its info): plain values, and tables of them one level deep"""
+
+    def test_info_kept_as_saved(self):
+        self.run_lua("""
+            mod.TourSet({ { kind = 'point', map = 1429, x = 0.1, y = 0.1 } },
+                { from = 'explore', scope = 'all', maps = { [1429] = true, [1436] = true }, singles = { '1411:f' },
+                  deep = { { 1 } }, fn = print, odd = { a = print } })
+        """)
+        info = self.eval("mod.TourState().info")
+        self.assertEqual((info["from"], info.scope, info.maps[1429], info.maps[1436], info.singles[1]),
+                         ("explore", "all", True, True, "1411:f"))
+        self.assertIsNone(info.fn)
+        self.assertEqual(self.eval("next(mod.TourState().info.deep)"), None)     # (a table in it: left out)
+        self.assertEqual(self.eval("next(mod.TourState().info.odd)"), None)
+        self.run_lua("Reload()")
+        self.assertTrue(self.eval("mod.TourState().info.maps[1436]"))
+
+    def test_add_with_info_replaces_it(self):
+        self.run_lua("mod.TourSet({ { kind = 'point', map = 1429, x = 0.1, y = 0.1 } }, { from = 'pins' })")
+        self.run_lua("mod.TourAdd({ kind = 'point', map = 1429, x = 0.2, y = 0.2 })")
+        self.assertEqual(self.eval("mod.TourState().info['from']"), "pins")
+        self.run_lua("mod.TourAdd({ kind = 'point', map = 1429, x = 0.3, y = 0.3 }, { from = 'explore', singles = { 'x' } })")
+        self.assertEqual((self.eval("mod.TourState().info['from']"), self.eval("mod.TourState().info.singles[1]")), ("explore", "x"))
+        self.assertEqual(self.eval("#mod.TourState().stops"), 3)
+
+
+PICKER = (ROOT / "Map" / "TourPicker.lua").read_text(encoding="utf-8")
+
+# fake frames (any method not here does nothing), the map's zones and the places left on them
+PICKER_STUB = r"""
+local Frame = {}
+local FrameMT = { __index = function(_, k) return Frame[k] or (k:match("^%u") and function() end or nil) end }   -- (a method; a field unset: nil)
+function NewFrame(name)
+	local f = setmetatable({ scripts = {}, shown = true, enabled = true }, FrameMT)
+	if name then _G[name] = f end
+	return f
+end
+function Frame:SetScript(e, fn) self.scripts[e] = fn end
+function Frame:GetScript(e) return self.scripts[e] end
+function Frame:Show() self.shown = true end
+function Frame:Hide() self.shown = false end
+function Frame:SetShown(on) self.shown = on and true or false end
+function Frame:IsShown() return self.shown end
+function Frame:SetText(t) self.text = t end
+function Frame:GetText() return self.text end
+function Frame:SetChecked(on) self.checked = on and true or false end
+function Frame:GetChecked() return self.checked end
+function Frame:SetEnabled(on) self.enabled = on and true or false end
+function Frame:IsEnabled() return self.enabled end
+function Frame:SetTextColor(r, g, b) self.color = { r, g, b } end
+function Frame:Click() self.scripts.OnClick(self, "LeftButton") end
+function Frame:CreateFontString() return NewFrame() end
+function Frame:CreateTexture() return NewFrame() end
+function Frame:GetPoint() return "TOPLEFT", nil, "TOPLEFT", 10, -20 end
+made = 0
+function CreateFrame(kind, name, parent) made = made + 1 local f = NewFrame(name) f.kind = kind return f end
+UIParent = NewFrame()
+function GameTooltip_Hide() end
+GameTooltip = NewFrame()
+tinsert, wipe = table.insert, function(t) for k in pairs(t) do t[k] = nil end return t end
+Enum = { UIMapType = { Continent = 2, Zone = 3 } }
+
+-- Eastern Kingdoms (1415): Elwynn, Westfall, Dun Morogh (explored), a cave in Elwynn (9001); Kalimdor (1414): Durotar
+MAPS = {
+	[1415] = { name = "Eastern Kingdoms", parentMapID = 947, mapType = 2 },
+	[1414] = { name = "Kalimdor", parentMapID = 947, mapType = 2 },
+	[947] = { name = "Azeroth", parentMapID = 0, mapType = 1 },
+	[1429] = { name = "Elwynn Forest", parentMapID = 1415, mapType = 3 },
+	[1436] = { name = "Westfall", parentMapID = 1415, mapType = 3 },
+	[1426] = { name = "Dun Morogh", parentMapID = 1415, mapType = 3 },
+	[1411] = { name = "Durotar", parentMapID = 1414, mapType = 3 },
+	[9001] = { name = "Fargodeep Mine", parentMapID = 1429, mapType = 4 },
+	[9999] = { name = "Somewhere", parentMapID = 0, mapType = 4 },
+}
+function C_Map.GetMapInfo(mapID) return MAPS[mapID] end
+RECTS = { [1429] = { 0.1, 0.2, 0.5, 0.6 }, [1436] = { 0.0, 0.1, 0.5, 0.6 }, [1426] = { 0.15, 0.25, 0.3, 0.4 },
+	[1411] = { 0.8, 0.9, 0.4, 0.5 } }
+ns.MapStitch = {
+	Rect = function(mapID) local r = RECTS[mapID] if r then return r[1], r[2], r[3], r[4] end end,
+	Size = function() return 1000, 1000 end,
+}
+ns.MapExplore = {}
+ns.MapLevels = { [1429] = { 1, 10 }, [1436] = { 10, 20 }, [1411] = { 1, 10 } }
+ns.Look = { Window = function(_, f, title) local head = f:CreateFontString() head:SetText(title) return 24, head end }
+
+PLACES = {
+	{ mapID = 1429, key = "a", x = 0.2, y = 0.2, name = "Northshire" },
+	{ mapID = 1429, key = "b", x = 0.8, y = 0.8, name = "Eastvale" },
+	{ mapID = 1429, key = "c", x = 0.5, y = 0.1, name = "Goldshire" },
+	{ mapID = 1436, key = "d", x = 0.1, y = 0.5, name = "Longshore" },
+	{ mapID = 1436, key = "e", x = 0.9, y = 0.5, name = "Sentinel Hill" },
+	{ mapID = 1411, key = "f", x = 0.5, y = 0.5, name = "Razor Hill" },
+	{ mapID = 1411, key = "g", x = 0.3, y = 0.3, name = "Dustwind Cave", indoor = true },
+	{ mapID = 1426, key = "h", x = 0.5, y = 0.5, name = "Kharanos" },
+}
+explored.h = true
+cursor, outline = nil, nil
+function Fakes()
+	mod.defaults = {}
+	function mod.ExplorePlaces(filter)
+		local out = {}
+		for _, p in ipairs(PLACES) do
+			if not explored[p.key] and (not filter or filter.maps[p.mapID]) then
+				out[#out + 1] = { mapID = p.mapID, key = p.key, x = p.x, y = p.y, name = p.name, indoor = p.indoor == true }
+			end
+		end
+		return out
+	end
+	function mod.ExploreZones()
+		local by, out = {}, {}
+		for _, p in ipairs(PLACES) do
+			local z = by[p.mapID]
+			if not z then z = { mapID = p.mapID, ach = 1, left = 0, all = 0 } by[p.mapID] = z out[#out + 1] = z end
+			z.all = z.all + 1
+			if not explored[p.key] then z.left = z.left + 1 end
+		end
+		table.sort(out, function(a, b) return a.mapID < b.mapID end)
+		return out
+	end
+	-- (Explore.lua's: the place whose outline holds the point; here a box round each place)
+	function mod.ExplorePlaceAt(u, v)
+		for _, p in ipairs(mod.ExplorePlaces()) do
+			local r = RECTS[p.mapID]
+			local pu, pv = r[1] + p.x * (r[2] - r[1]), r[3] + p.y * (r[4] - r[3])
+			if math.abs(u - pu) < 0.002 and math.abs(v - pv) < 0.002 then return p end
+		end
+	end
+	function mod.CursorWorld() if cursor then return cursor[1], cursor[2] end end
+end
+function LoadPicker()
+	Fakes()
+	local fn = assert(loadstring(PICKER_SRC, "TourPicker.lua"))
+	fn("OpenMap", ns)
+end
+function Place(key)
+	for _, p in ipairs(PLACES) do if p.key == key then return { mapID = p.mapID, key = p.key, x = p.x, y = p.y, name = p.name, indoor = p.indoor == true } end end
+end
+function Keys()
+	local out = {}
+	for _, s in ipairs(mod.TourState().stops) do out[#out + 1] = s.piece or "-" end
+	return table.concat(out, " ")
+end
+function Set(t)
+	local out = {}
+	for k in pairs(t or {}) do out[#out + 1] = tostring(k) end
+	table.sort(out)
+	return table.concat(out, " ")
+end
+"""
+
+
+class PickerBase(Base):
+    def setUp(self):
+        super().setUp()
+        self.lua.globals().PICKER_SRC = PICKER
+        self.lua.execute(PICKER_STUB)
+        self.lua.execute("LoadPicker()")
+
+    def keys(self):
+        return self.eval("Keys()")
+
+    def maps(self, scope, ticked="nil"):
+        return self.eval("Set(mod.TourScopeMaps('%s', %s))" % (scope, ticked))
+
+
+class ScopeTests(PickerBase):
+    """each scope's zones: those with places left (Dun Morogh, all explored, never)"""
+
+    def test_nothing_made_or_handled_until_opened(self):
+        self.assertEqual(self.eval("made"), 0)
+        self.assertEqual(self.eval("#mod.tourHooks"), 0)
+        self.assertEqual(self.eval("Handled()"), "")
+        self.assertIsNone(self.eval("OpenMapTourPicker"))
+
+    def test_everything_both_continents(self):
+        self.assertEqual(self.maps("all"), "1411 1429 1436")
+
+    def test_this_continent(self):
+        self.assertEqual(self.maps("continent"), "1429 1436")
+        self.run_lua("player.map = 1411")
+        self.assertEqual(self.maps("continent"), "1411")
+
+    def test_this_zone_from_a_cave(self):
+        self.assertEqual(self.maps("zone"), "1429")
+        self.run_lua("player.map = 9001")                       # (a cave's map, in Elwynn)
+        self.assertEqual(self.maps("zone"), "1429")
+        self.run_lua("player.map = 9999")
+        self.assertIsNone(self.eval("(mod.TourScopeMaps('zone'))"))
+        self.assertIn("not in a zone", self.eval("select(2, mod.TourScopeMaps('zone'))"))
+
+    def test_custom_the_ones_ticked(self):
+        self.assertEqual(self.maps("custom", "{ [1436] = true, [1426] = true }"), "1436")
+        self.assertEqual(self.maps("custom", "{}"), "")
+
+
+class PickerTests(PickerBase):
+    def open(self):
+        self.run_lua("mod:ToggleTourPicker(true)")
+        return self.eval("OpenMapTourPicker")
+
+    def test_opens_with_the_map_and_each_scopes_count(self):
+        self.run_lua("WorldMapFrame = NewFrame('WorldMapFrame') WorldMapFrame.shown = false function ToggleWorldMap() WorldMapFrame.shown = true end")
+        p = self.open()
+        self.assertTrue(p.shown)
+        self.assertTrue(self.eval("WorldMapFrame.shown"))
+        self.assertEqual(p.head.text, "Plan an exploration tour")
+        self.assertTrue(p.scopes["all"].checked)
+        self.assertEqual(p.scopes["all"].count.text, "7 place(s) in 3 zone(s)")
+        self.assertEqual(p.scopes["continent"].count.text, "5 place(s) in 2 zone(s)")
+        self.assertEqual(p.scopes["zone"].count.text, "3 place(s) in 1 zone(s)")
+        self.assertTrue(p.start.enabled)
+        # the custom list: the zones with places left, by continent, each with its count and level range
+        rows = [(r.text.text, r.info.text) for _, r in sorted(p.rows.items()) if r.shown]
+        self.assertEqual(rows, [("Elwynn Forest", "3/3  Level 1-10"), ("Westfall", "2/2  Level 10-20"),
+                                ("Durotar", "2/2  Level 1-10")])
+
+    def test_select_all_unexplored_and_clear(self):
+        p = self.open()
+        p.all.Click(p.all)
+        self.assertEqual(self.eval("mod.char.tourPick.scope"), "custom")
+        self.assertEqual(self.eval("Set(mod.char.tourPick.maps)"), "1411 1429 1436")
+        self.assertTrue(p.scopes["custom"].checked)
+        self.assertFalse(p.scopes["all"].checked)
+        self.assertEqual(p.scopes["custom"].count.text, "7 place(s) in 3 zone(s)")
+        p.clear.Click(p.clear)
+        self.assertEqual(self.eval("Set(mod.char.tourPick.maps)"), "")
+        self.assertFalse(p.start.enabled)
+        # (a zone ticked by itself: the custom scope)
+        self.run_lua("OpenMapTourPicker.rows[2]:Click()")
+        self.assertEqual(self.eval("Set(mod.char.tourPick.maps)"), "1436")
+        self.assertTrue(p.rows[2].check.shown)
+        self.assertFalse(p.rows[1].check.shown)
+        self.run_lua("OpenMapTourPicker.rows[2]:Click()")
+        self.assertEqual(self.eval("Set(mod.char.tourPick.maps)"), "")
+
+    def test_start_in_the_simple_order(self):
+        # (no planner: the zone with the place nearest you first, through it each nearest place next, then the
+        # zone nearest the last place)
+        p = self.open()
+        p.start.Click(p.start)
+        st = self.eval("mod.TourState()")
+        self.assertTrue(st.running)
+        self.assertEqual(self.keys(), "c a b e d g f")
+        self.assertEqual((st.info["from"], st.info.scope, self.eval("Set(mod.TourState().info.maps)")), ("explore", "all", "1411 1429 1436"))
+        s = st.stops[1]
+        self.assertEqual((s.kind, s.map, s.x, s.y, s.piece, s.title), ("explore", 1429, 0.5, 0.1, "c", "Goldshire"))
+        self.assertEqual(st.stops[6].title, "Dustwind Cave (indoors)")
+        self.assertEqual(self.eval("(TomTom:Shown())").opts.title, "Goldshire")
+        self.assertIn("Exploration tour: 7 place(s) in 3 zone(s).", list(self.eval("printed").values()))
+        self.assertTrue(self.eval("OpenMapTour.shown"))          # (the list opens with it)
+
+    def test_the_simple_order_is_deterministic(self):
+        orders = set()
+        for _ in range(3):
+            self.run_lua("mod.TourStop(true) mod.TourPickStart('all')")
+            orders.add(self.keys())
+        self.assertEqual(orders, {"c a b e d g f"})
+        # (where you are unknown: zone by zone in their order, each from its first place)
+        self.run_lua("player.map = nil mod.TourStop(true) mod.TourPickStart('all')")
+        self.assertEqual(self.keys(), "f g b c a e d")
+
+    def test_start_this_zone_and_custom(self):
+        self.run_lua("player.map = 9001 mod.TourPickStart('zone')")
+        self.assertEqual(self.keys(), "a c b")
+        self.run_lua("mod.TourPickStart('custom', { [1411] = true })")
+        self.assertEqual(self.keys(), "f g")
+        self.run_lua("player.map = 9999")
+        self.assertFalse(self.eval("mod.TourPickStart('zone')"))
+        self.assertEqual(self.keys(), "f g")                      # (the tour there was left as it is)
+
+    def test_with_the_planner(self):
+        self.run_lua("""
+            planned, cancelled = {}, 0
+            function mod.TourPlan(places, opts, done)
+                planned[#planned + 1] = { places = places, done = done, scope = opts.scope }
+                return { Cancel = function() cancelled = cancelled + 1 end }
+            end
+        """)
+        p = self.open()
+        p.start.Click(p.start)
+        self.assertEqual(self.eval("#planned[1].places"), 7)
+        self.assertEqual(self.eval("planned[1].scope"), "all")
+        self.assertFalse(p.start.enabled)                          # (Planning...)
+        self.assertEqual(p.start.text, "Planning...")
+        self.assertIsNone(self.eval("mod.TourState()"))
+        # (started again meanwhile: the first plan cancelled, its answer not taken)
+        self.run_lua("mod.TourPickStart('zone')")
+        self.assertEqual(self.eval("cancelled"), 1)
+        self.run_lua("planned[1].done({ { kind = 'explore', map = 1411, x = 0.5, y = 0.5, piece = 'f' } }, {})")
+        self.assertIsNone(self.eval("mod.TourState()"))
+        self.run_lua("""
+            planned[2].done({
+                { kind = 'travel', map = 1429, x = 0.4, y = 0.4, title = 'Fly from Goldshire', yards = 20, warn = 'Through Duskwood, level 18-30' },
+                { kind = 'explore', map = 1429, x = 0.2, y = 0.2, piece = 'a', title = 'Northshire' },
+            }, { first = 'Fly to Goldshire, then Elwynn Forest: 1 place', places = 1, seconds = 600,
+                 zones = { { mapID = 1429, places = 1 } }, warnings = { 'Through Duskwood, level 18-30' } })
+        """)
+        st = self.eval("mod.TourState()")
+        self.assertTrue(st.running)
+        self.assertEqual((st.info.first, st.info.seconds, st.info.warnings[1]),
+                         ("Fly to Goldshire, then Elwynn Forest: 1 place", 600, "Through Duskwood, level 18-30"))
+        t = self.eval("OpenMapTour")
+        self.assertEqual(t.first.text, "Fly to Goldshire, then Elwynn Forest: 1 place")
+        self.assertEqual(t.left.text, "1 place(s) left in 1 zone(s)  About 10 min")
+        self.assertEqual(t.warn.text, "Through Duskwood, level 18-30")
+        self.assertEqual(p.start.text, "Start tour")
+        # the list's Re-plan is the planner's
+        self.run_lua("replanned = 0 function mod.TourReplan() replanned = replanned + 1 end OpenMapTour.replan:Click()")
+        self.assertEqual(self.eval("replanned"), 1)
+
+    def test_scope_and_picks_kept_and_back_as_it_opens_again(self):
+        p = self.open()
+        self.run_lua("OpenMapTourPicker.rows[3]:Click()")          # (Durotar ticked: custom)
+        p.start.Click(p.start)
+        self.assertEqual(self.keys(), "g f")
+        self.run_lua("Reload() PICKER_SRC = PICKER_SRC LoadPicker() _G.OpenMapTourPicker = nil")
+        p = self.open()
+        self.assertTrue(p.scopes["custom"].checked)
+        self.assertEqual([r.text.text for _, r in sorted(p.rows.items()) if r.shown and r.check.shown], ["Durotar"])
+        st = self.eval("mod.TourState()")
+        self.assertEqual((st.info.scope, self.eval("Set(mod.TourState().info.maps)")), ("custom", "1411"))
+
+    def test_menu_rows(self):
+        self.run_lua("rows = mod.TourPickerRows(function(label, id, icon, get, set) return { label, get = get, set = set, id = id } end)")
+        self.assertEqual((self.eval("rows[1][1]"), self.eval("rows[2][1]")), ("Plan an exploration tour", "Tour list"))
+        self.assertFalse(self.eval("rows[1].get()"))
+        self.run_lua("rows[1].set(true)")
+        self.assertTrue(self.eval("rows[1].get()"))
+        self.run_lua("rows[1].set(false) rows[2].set(true)")
+        self.assertFalse(self.eval("rows[1].get()"))
+        self.assertTrue(self.eval("rows[2].get()"))
+        self.assertIn("No tour yet", self.eval("OpenMapTour.first.text"))
+
+
+class ShiftClickTests(PickerBase):
+    """Shift-click a place's pin, or inside its outline: into the tour (TourShiftPlace, TourShiftClick)"""
+
+    def test_with_no_tour_a_tour_of_it_alone(self):
+        self.assertTrue(self.eval("mod.TourShiftPlace(Place('d'))"))
+        st = self.eval("mod.TourState()")
+        self.assertTrue(st.running)
+        s = st.stops[1]
+        self.assertEqual((s.kind, s.map, s.x, s.y, s.piece, s.title), ("explore", 1436, 0.1, 0.5, "d", "Longshore"))
+        self.assertEqual((st.info["from"], st.info.scope, st.info.singles[1]), ("explore", "custom", "1436:d"))
+        self.assertEqual(self.eval("(TomTom:Shown())").x, 0.1)
+        self.assertTrue(self.eval("OpenMapTour.shown"))
+        self.assertIn("Tour started: Longshore.", list(self.eval("printed").values()))
+
+    def test_with_a_tour_at_its_end_with_its_scope(self):
+        self.run_lua("mod.TourPickStart('zone')")
+        self.assertEqual(self.keys(), "c a b")
+        self.assertTrue(self.eval("mod.TourShiftPlace(Place('g'))"))
+        st = self.eval("mod.TourState()")
+        self.assertEqual(self.keys(), "c a b g")
+        self.assertEqual((st.stops[4].map, st.stops[4].title), (1411, "Dustwind Cave (indoors)"))
+        self.assertEqual((st.index, st.info.scope, st.info.singles[1]), (1, "zone", "1411:g"))
+        self.assertEqual(self.eval("(TomTom:Shown())").x, 0.5)     # (the stop in hand as it was)
+        self.assertIn("Added to the tour: Dustwind Cave (indoors) (stop 4).", list(self.eval("printed").values()))
+        # (once only; nor one explored)
+        self.assertFalse(self.eval("mod.TourShiftPlace(Place('g'))"))
+        self.assertFalse(self.eval("mod.TourShiftPlace(Place('a'))"))
+        self.assertFalse(self.eval("mod.TourShiftPlace(Place('h'))"))
+        self.assertEqual(self.keys(), "c a b g")
+        # a new tour from the picker takes it along
+        self.run_lua("mod.TourPickStart('custom', { [1436] = true })")
+        self.assertEqual(self.keys(), "e d g")
+
+    def test_another_kind_of_tour_its_info_left(self):
+        self.three()
+        self.run_lua("mod.TourShiftPlace(Place('d'))")
+        st = self.eval("mod.TourState()")
+        self.assertEqual((st.info["from"], st.stops[4].piece), ("test", "d"))
+
+    def test_inside_an_outline(self):
+        self.run_lua("cursor = { 0.01, 0.55 }")                    # (Westfall's Longshore: 0.1, 0.5)
+        self.assertTrue(self.eval("mod.TourShiftClick()"))
+        self.assertEqual(self.keys(), "d")
+        self.assertEqual(self.eval("mod.TourState().stops[1].map"), 1436)
+
+    def test_outside_every_outline_nothing(self):
+        self.run_lua("cursor = { 0.5, 0.95 }")
+        self.assertFalse(self.eval("mod.TourShiftClick()"))
+        self.assertIsNone(self.eval("mod.TourState()"))
+        self.run_lua("cursor = nil")                               # (the map not up)
+        self.assertFalse(self.eval("mod.TourShiftClick()"))
+        self.assertEqual(self.eval("made"), 0)
+
+
+class ListTests(PickerBase):
+    """the tour's list: its stops, the one in hand marked, travel and warnings marked; its buttons, the queue's"""
+
+    def start(self):
+        self.run_lua("mod.TourPickStart('all')")
+        return self.eval("OpenMapTour")
+
+    def test_its_stops_and_the_one_in_hand(self):
+        t = self.start()
+        rows = [r for _, r in sorted(t.rows.items())]
+        self.assertTrue(rows[0].mark.shown)
+        self.assertFalse(rows[1].mark.shown)
+        self.assertEqual(rows[0].text.text, "1. Goldshire  |cff999999Elwynn Forest|r")
+        self.assertEqual(t.first.text, "Now: Goldshire")
+        self.assertEqual(t.left.text, "7 place(s) left in 3 zone(s)")
+        self.assertEqual(sum(1 for r in rows if r.shown), 7)
+        self.run_lua("explored.c = true Fire('MAP_EXPLORATION_UPDATED')")
+        self.assertIn("(done)", rows[0].text.text)
+        self.assertTrue(rows[1].mark.shown)
+        self.assertEqual(t.left.text, "6 place(s) left in 3 zone(s)")
+
+    def test_travel_and_warnings_marked(self):
+        self.start()
+        self.run_lua("""
+            mod.TourSet({
+                { kind = 'travel', map = 1429, x = 0.4, y = 0.4, title = 'Fly from Goldshire', yards = 20, warn = 'Through Duskwood, level 18-30' },
+                { kind = 'explore', map = 1436, x = 0.1, y = 0.5, piece = 'd', title = 'Longshore' },
+            }, { from = 'explore', scope = 'all', maps = { [1436] = true } })
+        """)
+        t = self.eval("OpenMapTour")
+        self.assertIn("|cffff9933Through Duskwood, level 18-30|r", t.rows[1].text.text)
+        self.assertEqual(tuple(t.rows[1].text.color.values()), (0.5, 0.75, 1))
+        self.assertEqual(tuple(t.rows[2].text.color.values()), (1, 1, 1))
+        self.assertEqual(t.warn.text, "Through Duskwood, level 18-30")
+
+    def test_buttons_call_the_queue(self):
+        t = self.start()
+        t.pause.Click(t.pause)
+        self.assertTrue(self.eval("mod.TourState().paused"))
+        self.assertEqual(t.pause.text, "Resume")
+        self.assertFalse(t.skip.enabled)
+        self.assertEqual(t.first.text, "Paused: Goldshire")
+        t.pause.Click(t.pause)
+        self.assertFalse(self.eval("mod.TourState().paused"))
+        self.assertEqual(t.pause.text, "Pause")
+        t.skip.Click(t.skip)
+        self.assertEqual(self.index(), 2)
+        self.assertEqual(self.eval("mod.TourState().stops[1].done"), "skipped")
+        # Re-plan without the planner: the scope's places left again, the skipped one with them, from where you are
+        self.run_lua("explored.a = true")
+        t.replan.Click(t.replan)
+        st = self.eval("mod.TourState()")
+        self.assertEqual((self.keys(), st.index, st.running, self.eval("#mod.TourState().skipped")), ("c b e d g f", 1, True, 0))
+        self.assertEqual(st.info.scope, "all")
+        t.stop.Click(t.stop)
+        self.assertIsNone(self.eval("mod.TourState()"))
+        self.assertIsNone(self.eval("(TomTom:Shown())"))
+        self.assertFalse(t.stop.enabled)
+        self.assertFalse(t.pause.enabled)
+
+    def test_a_stopped_tour_starts_again(self):
+        t = self.start()
+        self.run_lua("mod.TourStop()")
+        self.assertEqual(t.pause.text, "Start")
+        t.pause.Click(t.pause)
+        self.assertTrue(self.eval("mod.TourState().running"))
+
+    def test_replan_only_for_a_tour_of_places(self):
+        self.run_lua("mod:ToggleTourList(true)")
+        self.three()
+        self.assertFalse(self.eval("OpenMapTour.replan.enabled"))
+
+
 if __name__ == "__main__":
     unittest.main()

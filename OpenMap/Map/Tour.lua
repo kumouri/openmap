@@ -1,7 +1,8 @@
 --------------------------------------------------------------------------------
 -- The tour: an ordered list of stops, followed one at a time, kept per character (OpenMapCharDB:
 -- worldmap -> tour) through a /reload and a logout. Nothing is made and no event is handled until a list
--- is started: the Pins list's Follow in order starts one of your pins (Pins.lua).
+-- is started: the Pins list's Follow in order starts one of your pins (Pins.lua); the exploration tour's
+-- picker, or a Shift-click on a place to explore, one of places (TourPicker.lua, WoW Forever's).
 --   with TomTom   one stop at a time in TomTom (AddWaypoint, persistent off: never in its saved list), its arrow
 --                 on it and a distance callback at the stop's yards; TomTom's "next closest waypoint" held
 --                 off while the tour runs (SuppressFeature: for the session, the player's setting as it is).
@@ -353,9 +354,25 @@ local function Plain(s)
 		pin = type(s.pin) == "number" and s.pin or nil }
 end
 
+-- what the caller keeps with a tour, as it's saved: plain values, and tables of plain values one level deep
+-- (the picker's zones, { [mapID] = true }); anything else left out
+local function Simple(v) local k = type(v) return k == "string" or k == "number" or k == "boolean" end
+local function Keep(info)
+	local keep = {}
+	for k, v in pairs(type(info) == "table" and info or {}) do
+		if Simple(v) then keep[k] = v
+		elseif type(v) == "table" then
+			local t = {}
+			for a, b in pairs(v) do if Simple(a) and Simple(b) then t[a] = b end end
+			keep[k] = t
+		end
+	end
+	return keep
+end
+
 -- the tour's whole list, replacing the one before (its skipped places too: a re-plan brings them back).
--- `info`: plain values the caller keeps with it ({ from = "pins" }). A tour running goes on with the new list.
--- The number of stops taken
+-- `info`: what the caller keeps with it ({ from = "pins" }; Keep, above). A tour running goes on with the new
+-- list. The number of stops taken
 function mod.TourSet(stops, info)
 	if not mod.char then return 0 end
 	local was = Tour()
@@ -363,18 +380,15 @@ function mod.TourSet(stops, info)
 	if was and was.running then Let(true) end
 	local list = {}
 	for _, s in ipairs(type(stops) == "table" and stops or {}) do list[#list + 1] = Plain(s) end
-	local keep = {}
-	for k, v in pairs(type(info) == "table" and info or {}) do
-		if type(v) ~= "table" and type(v) ~= "function" then keep[k] = v end
-	end
-	mod.char.tour = { stops = list, index = 1, running = false, paused = false, skipped = {}, info = keep }
+	mod.char.tour = { stops = list, index = 1, running = false, paused = false, skipped = {}, info = Keep(info) }
 	Changed("set")
 	if going then mod.TourStart() end
 	return #list
 end
 
--- a stop at the end (a tour of it alone if there's none); its place in the list, or nil
-function mod.TourAdd(stop)
+-- a stop at the end (a tour of it alone if there's none); its place in the list, or nil. `info`, if given,
+-- replaces what's kept with the tour (the picker's: the place added to its scope)
+function mod.TourAdd(stop, info)
 	local s = Plain(stop)
 	if not s or not mod.char then return end
 	local t = Tour()
@@ -383,6 +397,7 @@ function mod.TourAdd(stop)
 		mod.char.tour = t
 	end
 	t.stops[#t.stops + 1] = s
+	if info ~= nil then t.info = Keep(info) end
 	Changed("add")
 	return #t.stops
 end

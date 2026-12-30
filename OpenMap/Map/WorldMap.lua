@@ -1767,8 +1767,13 @@ local function OnCanvasClick(from, button)
 		return true
 	end
 	-- (Shift-click is other addons' first, Shortest Path Forever's journeys: handled by none of them,
-	-- it comes back here through NavigateToCursor, `from` nil, and zooms in as a click)
-	if from and button == "LeftButton" and IsShiftKeyDown() then return PathTo() end
+	-- it comes back here through NavigateToCursor, `from` nil, and zooms in as a click. Inside the outline of a
+	-- place to explore, shown, it adds the place to the tour: TourPicker.lua, Explore.lua)
+	if from and button == "LeftButton" and IsShiftKeyDown() then
+		if mod.TourShiftClick and not IsControlKeyDown() and not IsAltKeyDown() and not GroupDotUnderCursor()
+			and mod.TourShiftClick() then return true end
+		return PathTo()
+	end
 	-- (a click for the game's own pin is Blizzard's waypoint provider's, which comes before this and took it unless the
 	-- game's rule is against it, and other addons', Map Pin Enhanced's: passed on, not a zoom that ends the click
 	-- here (#19))

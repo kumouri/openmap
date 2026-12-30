@@ -48,7 +48,7 @@ AI coding agents: read [AGENTS.md](../AGENTS.md) too.
    python -P tools/offline-test/gate.py     # the art fading in on the window's opening, not on each showing (S.Gate)
    python -P tools/offline-test/fog.py      # unexplored land darkened as one (Shade.Fog, MapFog)
    python -P tools/offline-test/chart.py    # the sea chart's layout: Chart.lua as tools/map-chart/layout.py
-   python -P tools/offline-test/explore.py  # places to explore: Explore.lua's pieces are the map's own, each with its criterion (ExploreCriteria.lua), Map/Explore.lua with the option off and on, and its places for the rest of the addon
+   python -P tools/offline-test/explore.py  # places to explore: Explore.lua's pieces are the map's own, each with its criterion (ExploreCriteria.lua), Map/Explore.lua with the option off and on, and its places for the rest of the addon; Shift-click on a place, its pin or inside its outline
    python -P tools/offline-test/friends.py  # friends and guild on the map: what Friends.lua hears and sends
    python -P tools/offline-test/padfriends.py  # the controller view: friends and guild set up with it, A on an icon with nothing to press
    python -P tools/offline-test/version.py  # a newer OpenMap out: which versions heard count, told once a session; Pins.lua's "V1"
@@ -56,8 +56,8 @@ AI coding agents: read [AGENTS.md](../AGENTS.md) too.
    python -P tools/offline-test/ownview.py  # the map in a fight on OpenMap's own frames: nothing of Blizzard's written, the view's maths, addons' icons across and back
    python -P tools/offline-test/declutter.py  # overlapping icons: townsfolk give way to the other icons, never to each other
    python -P tools/offline-test/questielayer.py  # Questie's icons from its one shared layer: asked through its API only, nothing of Questie's own touched
-   python -P tools/offline-test/waypoint.py # Blizzard's own waypoint on the stitched map: on the zone under the cursor, followed (#19); the map's clicks as they were
-   python -P tools/offline-test/tour.py     # the tour's queue: one stop at a time in TomTom (a fake one) or as the game's waypoint; the Pins list's Follow in order
+   python -P tools/offline-test/waypoint.py # Blizzard's own waypoint on the stitched map: on the zone under the cursor, followed (#19); the map's clicks as they were, Shift-click inside a place to explore the tour's
+   python -P tools/offline-test/tour.py     # the tour's queue: one stop at a time in TomTom (a fake one) or as the game's waypoint; the Pins list's Follow in order; the exploration tour's picker (its scopes, the simple order), Shift-click and list
    python -P tools/offline-test/highlight.py  # the zone highlight on hover: kept with the cursor still, none when it's off, with the map underneath kept (WorldMap.lua)
    python -P tools/offline-test/warm.py     # keep-warm: the files held while the map is closed (Stitch.lua, Extras.lua)
    python -P tools/offline-test/window.py   # the window: the quest log's spacer and the clamp, laid out in order (Window.lua)

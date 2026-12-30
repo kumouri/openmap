@@ -355,6 +355,8 @@ local function Rows()
 		function() return mod.char and mod.char.unexploredOwn or false end, function(v) mod.SetUnexploredOwn(v) end)
 	if ns.MapExplore then                        -- (the Explore achievements' places: Data\Forever\Explore.lua)
 		rows[#rows + 1] = optRow(L["Show places to explore"], "explore", Icon("Ability_Hunter_Pathfinding"))
+		-- (the exploration tour's zone picker and its list of stops: TourPicker.lua, Forever's toc only)
+		for _, r in ipairs(mod.TourPickerRows and mod.TourPickerRows(row) or {}) do rows[#rows + 1] = r end
 	end
 	rows[#rows + 1] = { L["The map"] }
 	if ns.MapChart then                          -- (the sea chart is WoW Forever's: Data\Forever\Chart.lua)

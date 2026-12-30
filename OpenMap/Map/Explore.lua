@@ -10,6 +10,8 @@
 --            and made again only when something there is explored; nothing while the map is closed
 --   places   mod.ExploreDone, ExplorePlaces, ExploreZones: the same answer for the rest of OpenMap (the tour),
 --            option on or off
+--   shift    Shift-click a place's pin, or inside its outline (mod.ExplorePlaceAt, for WorldMap.lua's click),
+--            adds it to the tour (TourPicker.lua's mod.TourShiftPlace); its tooltip says so, and says indoors
 -- WoW Forever's toc only: a client without Explore.lua's data has no option and nothing drawn.
 --------------------------------------------------------------------------------
 
@@ -187,6 +189,14 @@ function mod.ExploreDone(mapID, key)
 	return Done(mapID, key)
 end
 
+-- a place as the rest of OpenMap has it: { mapID, key, x, y, name, ach, indoor }
+local function Place(mapID, key)
+	local z = zones[mapID]
+	local p = DATA.pieces[z.art][key]
+	return { mapID = mapID, key = key, x = p[3], y = p[4], name = C_Map.GetAreaInfo(p[2][1]), ach = z.ach,
+		indoor = p.indoor == true }
+end
+
 -- the places left, each { mapID, key, x, y, name, ach, indoor }: x, y where to go on its zone's map (0..1), name
 -- the game's for its first area, indoor true for a cave or a building (x, y its piece's middle). filter: nil for
 -- every zone, or { maps = { [mapID] = true } }
@@ -198,11 +208,7 @@ function mod.ExplorePlaces(filter)
 		local z = zones[mapID]
 		if not maps or maps[mapID] then
 			for _, key in ipairs(z.keys) do
-				if not Done(mapID, key) then
-					local p = DATA.pieces[z.art][key]
-					out[#out + 1] = { mapID = mapID, key = key, x = p[3], y = p[4], name = C_Map.GetAreaInfo(p[2][1]),
-						ach = z.ach, indoor = p.indoor == true }
-				end
+				if not Done(mapID, key) then out[#out + 1] = Place(mapID, key) end
 			end
 		end
 	end
@@ -237,7 +243,19 @@ local function SpotEnter(pin)
 	local info = C_Map.GetAreaInfo(pin.area)
 	GameTooltip:AddLine(info or "?", GOLD[1], GOLD[2], GOLD[3])
 	ProgressLine(pin.mapID)
+	if pin.indoor then GameTooltip:AddLine(L["Indoors (a cave or a building): the waypoint is at its middle"], 1, 1, 1, true) end
+	if mod.TourShiftPlace then        -- (TourPicker.lua)
+		local line = L["Shift-click: add to the tour"]
+		GameTooltip:AddLine(ns.GoldKeys and ns.GoldKeys(line) or line, 0.6, 0.6, 0.6)
+	end
 	GameTooltip:Show()
+end
+
+-- Shift-click: the place into the tour (TourPicker.lua). A click, Ctrl- and Alt-click as they were (nothing; a
+-- map pin dropped on it: WorldMap.lua's OnIcon, before this)
+local function SpotClick(pin)
+	if not (IsShiftKeyDown() and not IsControlKeyDown() and not IsAltKeyDown()) then return end
+	if mod.TourShiftPlace and zones[pin.mapID] and pin.key then mod.TourShiftPlace(Place(pin.mapID, pin.key)) end
 end
 
 local function CountEnter(pin)
@@ -265,6 +283,8 @@ local function BuildZone(mapID, z)
 	local set = z.set or S.PinSet("explore" .. mapID, ZONE_FROM, 2)
 	z.set = set
 	S.ClearPinSet(set)
+	local drawn = {}                -- (the keys drawn: a Shift-click inside one's outline, ExplorePlaceAt)
+	z.drawn = drawn
 	local l, r, t, b = S.Rect(mapID)
 	if not l then return end
 	local w, h = r - l, b - t
@@ -281,11 +301,54 @@ local function BuildZone(mapID, z)
 				S.AddPath(set, pts, LINE, GOLD[1], GOLD[2], GOLD[3], LINE_ALPHA)
 			end
 			local pin = S.AddPin(set, l + p[3] * w, t + p[4] * h, SPOT)
-			pin.area, pin.mapID = p[2][1], mapID
+			pin.area, pin.mapID, pin.key, pin.indoor = p[2][1], mapID, key, p.indoor == true
 			pin:SetScript("OnEnter", SpotEnter)
 			pin:SetScript("OnLeave", GameTooltip_Hide)
+			pin.OnClick = SpotClick
+			drawn[key] = true
 		end
 	end
+end
+
+-- whether a point (on a zone's map, 0..1) is inside a piece's outline: its loops, even-odd (one inside another
+-- is a hole)
+local function Inside(outline, x, y)
+	local inside = false
+	for loop in outline:gmatch("%S+") do
+		local n = math.floor(#loop / 4)
+		local jx, jy = Decode(loop, n * 4 - 3), Decode(loop, n * 4 - 1)
+		for i = 1, n do
+			local ix, iy = Decode(loop, i * 4 - 3), Decode(loop, i * 4 - 1)
+			if (iy > y) ~= (jy > y) and x < (jx - ix) * (y - iy) / (jy - iy) + ix then inside = not inside end
+			jx, jy = ix, iy
+		end
+	end
+	return inside
+end
+
+-- the place drawn whose outline holds a point of the stitched map (u, v), of the zones drawn in view: a
+-- Shift-click inside it (TourPicker.lua). Of two there, the one whose pin is nearer. nil outside them all, and
+-- with the option off or the zones' outlines not shown (further out)
+function mod.ExplorePlaceAt(u, v)
+	if not On() or not ns.Safe.Finite(u, v) then return end
+	local best, bestD
+	for _, mapID in ipairs(order) do
+		local z = zones[mapID]
+		local l, r, t, b = S.Rect(mapID)
+		if z.set and z.set.on and not z.dirty and z.drawn and l and r > l and b > t then
+			local x, y = (u - l) / (r - l), (v - t) / (b - t)
+			if x > -0.2 and x < 1.2 and y > -0.2 and y < 1.2 then
+				for _, key in ipairs(z.keys) do
+					local p = DATA.pieces[z.art][key]
+					if z.drawn[key] and p[5] and Inside(p[5], x, y) then
+						local d = (x - p[3]) ^ 2 + (y - p[4]) ^ 2
+						if not bestD or d < bestD then best, bestD = Place(mapID, key), d end
+					end
+				end
+			end
+		end
+	end
+	return best
 end
 
 -- the zones' counts of places left, at their middles (cheap: one pin a zone, made again on a change)
