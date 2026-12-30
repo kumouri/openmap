@@ -5,7 +5,7 @@ One stop at a time in TomTom (AddWaypoint, never saved), with its distance callb
 TomTom's "next closest waypoint" held off while the tour runs; explore stops done on the game's word, travel and
 point stops at their yards; our stop removed in TomTom skipped, TomTom's arrow put elsewhere pausing it; nothing
 moving on in a fight or on a flight, and catching up after; the stop in hand back in TomTom after a /reload;
-without TomTom the game's waypoint (Nav.lua's TrackPoint).
+without TomTom the game's waypoint (Nav.lua's TrackPoint). And the Pins list's Follow in order (Pins.lua).
 """
 from pathlib import Path
 import unittest
@@ -15,6 +15,7 @@ from lupa.lua51 import LuaRuntime
 
 ROOT = Path(__file__).resolve().parents[2] / "OpenMap"
 TOUR = (ROOT / "Map" / "Tour.lua").read_text(encoding="utf-8")
+PINS = (ROOT / "Map" / "Pins.lua").read_text(encoding="utf-8")
 CORE = (ROOT / "Core.lua").read_text(encoding="utf-8")
 
 
@@ -502,6 +503,59 @@ class TomTomOffTests(Base):
         self.run_lua("Reload()")
         self.assertEqual(self.eval("tracked[#tracked].x"), 0.2)
         self.assertEqual(self.eval("Tickers()"), 1)
+
+
+class FollowInOrderTests(Base):
+    """the Pins list's Follow in order (Pins.lua): its pins, in the list's order, as point stops"""
+
+    def setUp(self):
+        super().setUp()
+        code = chunk(PINS, "local function Remove(p)", "--------------------------------------------------------------------------------\n-- On the map")
+        code += chunk(PINS, "-- the tour running is the Pins list's own", "RefreshList = function()")
+        self.run_lua("""
+            pins = { list = {
+                { id = 7, map = 1436, x = 0.4, y = 0.4, note = "" },
+                { id = 3, map = 1429, x = 0.1, y = 0.2, note = "Mine" },
+                { id = 9, map = 1429, x = 0.3, y = 0.3, note = "Herbs" },
+            } }
+            tinsert, tremove = table.insert, table.remove
+            local fresh = {}
+            local function DB() return pins end
+            local function Followed() return false end
+            local function ZoneName(id) return "Zone " .. id end
+        """ + code + "\n_G.FollowInOrder, _G.Drop, _G.PinsTour = FollowInOrder, Drop, PinsTour\n")
+
+    def test_the_pins_in_the_lists_order(self):
+        self.run_lua("FollowInOrder()")
+        st = self.eval("mod.TourState()")
+        self.assertEqual(st.info["from"], "pins")
+        got = [(s.kind, s.map, s.x, s.y, s.pin, s.title) for _, s in sorted(st.stops.items())]
+        self.assertEqual(got, [("point", 1436, 0.4, 0.4, 7, "Zone 1436"), ("point", 1429, 0.1, 0.2, 3, "Mine"),
+                               ("point", 1429, 0.3, 0.3, 9, "Herbs")])
+        self.assertTrue(self.eval("PinsTour()"))
+        self.assertEqual(self.eval("(TomTom:Shown())").m, 1436)
+        self.run_lua("TomTom:Near(TomTom:Shown(), 3)")
+        self.assertEqual(self.eval("(TomTom:Shown())").opts.title, "Mine")
+
+    def test_again_it_stops(self):
+        self.run_lua("FollowInOrder() FollowInOrder()")
+        self.assertIsNone(self.eval("mod.TourState()"))
+        self.assertIsNone(self.eval("(TomTom:Shown())"))
+
+    def test_a_pin_deleted_while_queued_is_skipped(self):
+        self.run_lua("FollowInOrder() Drop(pins.list[2])")         # (the second: not in hand yet)
+        self.assertEqual(self.eval("mod.TourState().stops[2].done"), "skipped")
+        self.assertEqual(self.eval("(TomTom:Shown())").m, 1436)
+        self.run_lua("TomTom:Near(TomTom:Shown(), 3)")
+        self.assertEqual(self.eval("(TomTom:Shown())").opts.title, "Herbs")
+        self.run_lua("Drop(pins.list[2])")                         # (Herbs, in hand: the tour's end)
+        self.assertFalse(self.eval("mod.TourState().running"))
+        self.assertIsNone(self.eval("(TomTom:Shown())"))
+        self.assertEqual(self.eval("#mod.TourState().skipped"), 0)   # (gone: nothing to bring back)
+
+    def test_another_tour_running_isnt_the_lists(self):
+        self.three()
+        self.assertFalse(self.eval("PinsTour()"))
 
 
 if __name__ == "__main__":

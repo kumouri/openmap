@@ -647,6 +647,8 @@
  "Widen the window for the quest log": "Élargir la fenêtre pour le journal de quêtes",
  "While the quest log is open, the windowed map grows by its width, so the map keeps its size. Off: the window keeps the size you set, and the map makes room for the log.": "Tant que le journal de quêtes est ouvert, la carte fenêtrée s'élargit de sa largeur, et la carte garde sa taille. Désactivé : la fenêtre garde la taille que vous lui avez donnée, et la carte fait de la place au journal.",
  "Resume tour": "Reprendre la tournée",
+ "Follow in order": "Suivre dans l'ordre",
+ "Follow every pin, one after another in the list's order: each is the waypoint (and TomTom's arrow, if you use it) until you reach it, then the next. Click again to stop.": "Suit chaque repère, l'un après l'autre dans l'ordre de la liste : chacun est le point de passage (et la flèche de TomTom, si vous l'utilisez) jusqu'à ce que vous l'atteigniez, puis le suivant. Cliquez à nouveau pour arrêter.",
  "Tour done.": "Tournée terminée.",
  "Tour done (skipped: %d).": "Tournée terminée (étapes passées : %d).",
  "Skipped: %s. On to the next stop.": "Étape passée : %s. Direction la suivante.",

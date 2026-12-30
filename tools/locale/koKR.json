@@ -647,6 +647,8 @@
  "Widen the window for the quest log": "퀘스트 목록만큼 창 넓히기",
  "While the quest log is open, the windowed map grows by its width, so the map keeps its size. Off: the window keeps the size you set, and the map makes room for the log.": "퀘스트 목록이 열려 있는 동안 창 모드 지도가 그 너비만큼 넓어져 지도 크기가 그대로 유지됩니다. 끄면 창은 설정한 크기를 유지하고 지도가 퀘스트 목록에 자리를 내줍니다.",
  "Resume tour": "여정 재개",
+ "Follow in order": "순서대로 추적",
+ "Follow every pin, one after another in the list's order: each is the waypoint (and TomTom's arrow, if you use it) until you reach it, then the next. Click again to stop.": "목록 순서대로 핀을 하나씩 추적합니다: 도착할 때까지 각 핀이 이동 지점이 되고 (TomTom을 사용하면 TomTom 화살표도), 그다음 핀으로 넘어갑니다. 다시 클릭하면 멈춥니다.",
  "Tour done.": "여정을 마쳤습니다.",
  "Tour done (skipped: %d).": "여정을 마쳤습니다 (건너뜀: %d).",
  "Skipped: %s. On to the next stop.": "건너뜀: %s. 다음 지점으로 갑니다.",

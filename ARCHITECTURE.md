@@ -321,7 +321,8 @@ Fed the view (centre, half extents, zoom) on every pan and zoom (`S.SetView`):
 - `Pins.lua`: map pins (Ctrl-click), any number, each with a note and a colour, kept per account;
   a pin's card (follow it through Nav.lua, share, delete), the Pins list, sharing as addon messages
   (prefix `OpenMap`: whoever gets them is asked first; notes plain text, cut short) or a code to
-  paste (`OMPINS1:`).
+  paste (`OMPINS1:`). The list's Follow in order puts every pin in the tour (`Tour.lua`) as a `point`
+  stop, in the list's order, and starts it; a pin deleted meanwhile is passed over (`mod.TourDropPin`).
 - `Tour.lua`: the tour, an ordered list of stops followed one at a time, kept per character
   (`OpenMapCharDB.worldmap.tour`: `{ stops, index, running, paused, skipped, info }`) through `/reload`
   and logout. Nothing is made and no event handled until one is started. A stop is `{ kind, map, x, y,
@@ -349,8 +350,8 @@ Fed the view (centre, half extents, zoom) on every pan and zoom (`S.SetView`):
     unless `forget`), `mod.TourSkip()` (at once, the player's own): each true if it did something.
   - `mod.TourState()`: `{ stops, index, current, running, paused, skipped, info }` or nil; read only.
   - `mod.tourHooks`: functions called `fn(why)` after each change ("set", "add", "start", "next",
-    "skip", "pause", "resume", "stop", "end"), for a panel to redraw.
-  In both tocs: the queue is the client's own; only `explore` stops need
+    "skip", "pause", "resume", "stop", "end"), for a panel to redraw; Pins.lua's list is one.
+  In both tocs: the queue and Follow in order are the client's own; only `explore` stops need
   Forever's Explore.lua.
 - `Friends.lua`: friends and guild members online, by zone (a badge each, from the friends lists and
   the guild roster), or as a class-coloured dot for those who share where they are: addon messages

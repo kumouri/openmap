@@ -647,6 +647,8 @@
  "Widen the window for the quest log": "Alargar a janela para o registro de missões",
  "While the quest log is open, the windowed map grows by its width, so the map keeps its size. Off: the window keeps the size you set, and the map makes room for the log.": "Enquanto o registro de missões está aberto, o mapa em janela se alarga na largura dele, e o mapa mantém o tamanho. Desativado: a janela mantém o tamanho que você definiu, e o mapa abre espaço para o registro.",
  "Resume tour": "Retomar roteiro",
+ "Follow in order": "Seguir em ordem",
+ "Follow every pin, one after another in the list's order: each is the waypoint (and TomTom's arrow, if you use it) until you reach it, then the next. Click again to stop.": "Segue cada marcador, um após o outro na ordem da lista: cada um é o ponto de rota (e a seta do TomTom, se você o usa) até você chegar a ele, e então o próximo. Clique de novo para parar.",
  "Tour done.": "Roteiro concluído.",
  "Tour done (skipped: %d).": "Roteiro concluído (puladas: %d).",
  "Skipped: %s. On to the next stop.": "Pulada: %s. Para a próxima parada.",

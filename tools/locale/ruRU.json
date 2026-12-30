@@ -647,6 +647,8 @@
  "Widen the window for the quest log": "Расширять окно для журнала заданий",
  "While the quest log is open, the windowed map grows by its width, so the map keeps its size. Off: the window keeps the size you set, and the map makes room for the log.": "Пока журнал заданий открыт, окно карты расширяется на его ширину, и карта сохраняет свой размер. Выкл.: окно сохраняет заданный вами размер, а карта уступает место журналу.",
  "Resume tour": "Продолжить маршрут",
+ "Follow in order": "По порядку",
+ "Follow every pin, one after another in the list's order: each is the waypoint (and TomTom's arrow, if you use it) until you reach it, then the next. Click again to stop.": "Отслеживает метки одну за другой в порядке списка: каждая становится путевой точкой (и стрелкой TomTom, если он у вас есть), пока вы до неё не дойдёте, затем следующая. Щёлкните ещё раз, чтобы остановить.",
  "Tour done.": "Маршрут пройден.",
  "Tour done (skipped: %d).": "Маршрут пройден (пропущено: %d).",
  "Skipped: %s. On to the next stop.": "Пропущено: %s. Дальше, к следующей остановке.",

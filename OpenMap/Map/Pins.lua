@@ -4,7 +4,8 @@
 -- Blizzard's waypoint and its arrow, and TomTom's; Nav.lua) and opens its note (with "Use the game's own map pin",
 -- Ctrl-click is the game's pin: WorldMap.lua); click a pin to change its note or colour, follow it, share it or
 -- delete it (Ctrl-click or Alt-click: gone at once). The menu's Pins (/openmap pins)
--- lists them all.
+-- lists them all; its Follow in order follows them one after another, in the list's order (a tour of
+-- plain stops: Tour.lua).
 -- Sharing: with your group or guild, or whispered to your target, as addon messages only OpenMap
 -- reads (whoever gets them is asked first; a note arrives as plain text, cut short); or as a code
 -- to copy and paste anywhere, which the list's Import adds.
@@ -115,6 +116,7 @@ local function Drop(p)
 	if Followed(p) then mod.ClearPin() end
 	fresh[p] = nil
 	Remove(p)
+	if mod.TourDropPin then mod.TourDropPin(p.id) end   -- (followed in order: its stop passed over)
 	if mod.DropSketches then mod.DropSketches(p.id) end
 end
 
@@ -666,10 +668,36 @@ end
 -- The list
 --------------------------------------------------------------------------------
 
+-- the tour running is the Pins list's own (Follow in order), not another's (Tour.lua)
+local function PinsTour()
+	local t = mod.TourState and mod.TourState()
+	return t and t.running and t.info.from == "pins" or false
+end
+
+-- Follow in order: every pin a plain stop of a tour, in the list's order, each followed until you reach it
+-- (TomTom's arrow, or the game's waypoint), then the next; again while it runs, it stops
+local function FollowInOrder()
+	if not (mod.TourSet and mod.TourStart) then return end
+	if PinsTour() then mod.TourStop(true) return end
+	local stops = {}
+	for _, p in ipairs(DB().list) do
+		stops[#stops + 1] = { kind = "point", map = p.map, x = p.x, y = p.y, pin = p.id,
+			title = p.note ~= "" and p.note or ZoneName(p.map) }
+	end
+	if #stops == 0 then return end
+	mod.TourSet(stops, { from = "pins" })
+	mod.TourStart()
+end
+
 RefreshList = function()
 	local pins = DB().list
 	list.head:SetFormattedText(L["Map pins (%d)"], #pins)
 	list.empty:SetShown(#pins == 0)
+	if list.follow then
+		local on = PinsTour()
+		list.follow:SetText(on and L["Stop following"] or L["Follow in order"])
+		list.follow:SetEnabled(on or #pins > 0)
+	end
 	list.offset = math.max(0, math.min(list.offset or 0, #pins - ROWS))
 	for i, row in ipairs(list.rows) do
 		local p = pins[(list.offset or 0) + i]
@@ -693,7 +721,7 @@ local function BuildList()
 	list:EnableMouse(true)
 	list:EnableMouseWheel(true)
 	local top, head = Look:Window(list, L["Map pins"])    -- (the map window's own frame, its title bar and X)
-	list:SetSize(352, ROWS * 18 + 62 + top)
+	list:SetSize(384, ROWS * 18 + 62 + top)
 	list.head = head
 	-- dragged by its title bar (or any of its own empty space), and kept where it's put
 	list:SetMovable(true)
@@ -707,13 +735,13 @@ local function BuildList()
 	end)
 	list.empty = list:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	list.empty:SetPoint("TOPLEFT", 16, -12 - top)
-	list.empty:SetWidth(320)
+	list.empty:SetWidth(352)
 	list.empty:SetJustifyH("LEFT")
 	list.empty:SetText(L["No pins yet: Ctrl-click the map, or the menu's Drop a pin."])
 	list.rows = {}
 	for i = 1, ROWS do
 		local row = CreateFrame("Button", nil, list)
-		row:SetSize(320, 18)
+		row:SetSize(352, 18)
 		row:SetPoint("TOPLEFT", 16, -10 - top - (i - 1) * 18)
 		row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 		row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
@@ -766,6 +794,10 @@ local function BuildList()
 	local shareAll = Button(list, 96, L["Share all"], function() menu:SetShown(not menu:IsShown()) end,
 		L["Every pin at once: as a code to copy, to your party or raid, or to your guild."])
 	shareAll:SetPoint("BOTTOMLEFT", 84, 12)
+	-- (every pin followed one after another, in the list's order: Tour.lua)
+	list.follow = Button(list, 112, L["Follow in order"], FollowInOrder,
+		L["Follow every pin, one after another in the list's order: each is the waypoint (and TomTom's arrow, if you use it) until you reach it, then the next. Click again to stop."])
+	list.follow:SetPoint("BOTTOMLEFT", 184, 12)
 	menu:SetPoint("BOTTOMLEFT", shareAll, "TOPLEFT", -4, 2)
 	local items = {
 		{ L["As a code"], function() CodeBox(CodeOf(DB().list)) end, L["Every pin as a code to copy and paste anywhere."] },
@@ -844,6 +876,8 @@ end
 function mod:SetupPins(worldMap)
 	map, sc = worldMap, worldMap.ScrollContainer
 	BuildList()
+	-- (Follow in order's button says Stop following while that tour runs)
+	if mod.tourHooks then tinsert(mod.tourHooks, function() if list:IsShown() then RefreshList() end end) end
 	if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then pcall(C_ChatInfo.RegisterAddonMessagePrefix, PREFIX) end
 	ns.RegisterEvent(mod, "CHAT_MSG_ADDON", OnAddonMessage)
 	map:HookScript("OnHide", function() if editor and editor:IsShown() then Close(true) end end)

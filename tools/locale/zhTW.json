@@ -647,6 +647,8 @@
  "Widen the window for the quest log": "為任務日誌加寬視窗",
  "While the quest log is open, the windowed map grows by its width, so the map keeps its size. Off: the window keeps the size you set, and the map makes room for the log.": "任務日誌開啟時，視窗地圖加寬日誌的寬度，地圖保持原大小。關閉：視窗保持你設定的大小，地圖為任務日誌讓出空間。",
  "Resume tour": "繼續路線",
+ "Follow in order": "依序追蹤",
+ "Follow every pin, one after another in the list's order: each is the waypoint (and TomTom's arrow, if you use it) until you reach it, then the next. Click again to stop.": "依清單順序逐一追蹤每個標記：每個標記都會成為路徑點（若你使用 TomTom，也包括 TomTom 的箭頭），直到你抵達為止，接著是下一個。再次點擊即可停止。",
  "Tour done.": "路線已完成。",
  "Tour done (skipped: %d).": "路線已完成（略過：%d）。",
  "Skipped: %s. On to the next stop.": "已略過：%s。前往下一站。",
