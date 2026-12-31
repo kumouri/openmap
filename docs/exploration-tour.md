@@ -13,6 +13,9 @@ The request is for something on WoW Forever that does four things:
 This document answers two things: what already exists, and what TomTom itself can do. It then
 specs the missing parts as an extension of OpenMap's "Show places to explore". The maintainer ruled
 on all ten questions on 2026-12-30 (section 4), and section 3 is the build plan they lead to.
+Two later rulings that day: the names on the map are dropped (ruling 3, amended), and
+the changelog names upstream's "explored but still listed" issues only after an in-game check
+(ruling 11).
 
 ## 1. What exists already
 
@@ -28,15 +31,16 @@ Checked 2026-12-30. "Pushed" is the last push to GitHub. CurseForge dates are th
 | Travel data | `Data/Forever/FlightData.lua` holds the flight network: nodes, paths and lengths. `Map/Flights.lua` has a Dijkstra `Route(from, to, knownOnly)` and the flight masters you've learned, per character. It also keeps your measured flight times. `Data/Forever/Places.lua` `sailings` holds the boats and zeppelins. |
 | API | `docs/api.md`: another addon can draw on the stitched map. |
 
-**Missing:** the names painted on the map (today they're on hover only), clicking a place, any
-route, and any queue.
+**Missing:** clicking a place, any route, and any queue. The names painted on the map were missing
+too (they're on hover only), and they stay that way: ruling 3, amended.
 
 This fork's `main` was 93 commits behind upstream (openmap-world/openmap, v0.8.19.2), and was
 brought level with it on 2026-12-30. Upstream's `Explore.lua` counts a zone as explored once its
 achievement is earned (#602). Upstream also has
 open bugs about places that stay listed after you've explored them (#611, #794, #832, #843 and
 #863, among others): places the map-texture test, which decides "explored" today, still calls
-unexplored. Section 3.1 asks the achievement criteria first.
+unexplored. Section 3.1 asks the achievement criteria first. The changelog doesn't name these
+issues until an in-game check shows phase A fixes them (ruling 11).
 
 ### Other addons on Forever (none does all four)
 
@@ -138,13 +142,15 @@ with upstream's maintainer, so nothing is opened there yet (question 2).
 | Phase | Branch, PR | Needs | What it holds |
 |---|---|---|---|
 | A. Data | `feat/explore-criteria`, #2 | upstream `main` | Each piece's criteria ID, written by `explore.py`; "explored" asks the criterion first (3.1). Then the places: one list of the places left, for the overlay and the tour |
-| B. Names | `feat/explore-names`, #6 | upstream `main` | Each place's name beside its pin on the overlay (3.2) |
 | C. Queue | `feat/tour-queue`, #3 | A | `Map/Tour.lua`: the queue in TomTom, one stop at a time, and the Pins list's "Follow in order" (3.4) |
 | D. Picker | `feat/tour-picker`, #4 | C | The zone picker, its scopes and "Select All Unexplored", and Shift-click to add a place (3.3, 3.5) |
 | E. Planner | `feat/tour-planner`, #5 | D | The travel graph, the three-level planner, where to start, and the level warnings (3.6) |
 
-B stands alone: it touches only the overlay's drawing. C doesn't use A's code, but D needs both,
-and a stack is one line, so C sits on A.
+C doesn't use A's code, but D needs both, and a stack is one line, so C sits on A.
+
+Phase B, the names on the map (`feat/explore-names`, #6), is dropped (ruling 3, amended). #6 is
+closed unmerged and its branch is kept. The other phases keep their letters, as their PRs are
+titled by them.
 
 ### 3.1 Data: achievement, criterion, piece (phase A)
 
@@ -192,16 +198,14 @@ returns the places left, each `{ mapID, key, x, y, name, ach, indoor }`, and
 `mod.ExploreDone(mapID, key)` answers for one place. The overlay, the picker and the tour all
 read these, so there's one answer to "explored".
 
-### 3.2 The overlay: names on the places (phase B)
+### 3.2 The overlay (phase B, dropped)
 
-- Each unexplored piece keeps its gold outline and gets its **name**, the game's own
-  (`C_Map.GetAreaInfo` of its first area), drawn beside its pin. The type is a
-  `GameFontNormal`-sized font string in the map's gold, with a dark shadow, like the zone names
-  on Blizzard's map. There's no wash inside the outline (question 3), no new art, and no place
-  the achievement doesn't list (AGENTS.md rule 1).
-- Names show from `ZONE_FROM`, as the outlines do. Placement is greedy, biggest piece first: a
-  name that would overlap one already placed waits for a closer zoom. They're made with the
-  pins, per zone in view, and let go with them (`KEEP_LINES`).
+The places to explore keep the gold outline only, as upstream draws it, with upstream's pin. The
+place's name stays in the pin's tooltip, and isn't drawn on the map. There's no wash inside the
+outline and no new art (ruling 3, amended).
+
+Phase B would have drawn each name beside its pin, from `ZONE_FROM`, placed greedily so that none
+overlapped. Its branch, `feat/explore-names`, is kept in case that's wanted again.
 
 ### 3.3 Clicks on the map (phases C and D)
 
@@ -312,15 +316,17 @@ translations (`tools/locale/README.md`).
 ### 3.7 Performance
 
 - Off by default. With the option off, nothing is made and no events are handled (as today).
-- Names are made with the pins, only for zones in view at `ZONE_FROM`. There's no `OnUpdate`. A
-  redraw happens only on a change.
+- The overlay draws what upstream's draws: the tour adds no regions to it. There's no `OnUpdate`.
+  A redraw happens only on a change.
 - Planning runs in a coroutine, about 4 ms a frame, and never in combat. A whole tour is at most
   549 places in 43 zones. Level 3 runs per zone, so no step works on more than 27 points.
 - The queue's only per-frame cost is TomTom's own distance check (0.1 s) on the single stop shown.
 - `CRITERIA_UPDATE` is throttled to once a second, and reads only the zones whose achievements it
   could touch.
-- `perf.py` gets a case: places on, names drawn in a fully unexplored continent at `ZONE_FROM`,
-  held to the zone-peak budget in `docs/performance.md`.
+- No `perf.py` case. The one planned for the names went with phase B: on upstream `main` the
+  outlines alone already go past the zone-peak budget in `docs/performance.md` when a continent's
+  zones come into view (about 1,400 regions and 8,700 calls over, measured on #6). That cost is
+  upstream's as it stands, and this build doesn't add to it.
 
 ### 3.8 Tests
 
@@ -330,7 +336,6 @@ Offline, in `tools/offline-test`:
   achievement. A fake criteria API marking a criterion done hides its piece. One marked done for
   another character doesn't, and nor does one whose achievement another character earned. A
   `false` from the criteria API doesn't override the map test.
-- `explore.py` (B): names are drawn for the unexplored pieces only, and don't overlap.
 - `tour.py`, new (C, D, E). It uses a fixed set of places and a fake TomTom (AddWaypoint, distance
   callbacks, Suppress/Release, the events) and checks:
   - the queue advances on explored and on yards, skips on `WaypointRemoved`, and pauses on
@@ -348,12 +353,10 @@ Offline, in `tools/offline-test`:
 - `waypoint.py`: Ctrl, Alt and right-click don't change.
 - `lint.py`, and the full list in AGENTS.md, plus the first eight with `OPENMAP_CLIENT=retail`.
   There, the option must not exist.
-- `tools/map-preview/render.py`: before and after images of the names in two zones (B).
 
 In game (these can't be checked offline):
 
 - the criteria API answers per character (3.1, the line above);
-- names don't crowd at `ZONE_FROM`;
 - a tour across both continents for a fresh character, and for one who has half explored;
 - TomTom's arrow follows the queue, with `setclosest` left on in TomTom's own settings.
 
@@ -370,10 +373,10 @@ Each PR's description has the detail. In short:
   criteria are this character's. Any one step saying "explored" is enough, so the answer is the
   same as 3.1's order. A criterion's name matches this character's in full, or up to the first space
   (Forever names carry a surname). `CRITERIA_UPDATE` re-asks only the zone you're in.
-- **Names (B).** A name also waits for a closer zoom when it would cover another place's spot, not
-  only another name. The `perf.py` case has its own budget, `PLACES_BUDGET`: on upstream `main`, the
-  outlines alone already go past the zone-peak budget when a continent's zones come into view. No
-  existing budget was changed.
+- **Names (B): dropped.** #6 gave its `perf.py` case a budget of its own, `PLACES_BUDGET`, as the
+  outlines alone already go past the zone-peak one on upstream `main`. Asked whether to accept that
+  budget or build the outlines over several frames, the maintainer dropped the names (ruling 3,
+  amended). #6 is closed unmerged and its branch is kept.
 - **Shift-click (D).** With a tour running, a place is added at its end, and Re-plan folds it in.
   With Shortest Path Forever installed, its map handler may take a Shift-click inside an outline
   first; a Shift-click on the place's pin still works.
@@ -386,7 +389,8 @@ Each PR's description has the detail. In short:
 ## 4. Rulings
 
 The maintainer ruled all ten on 2026-12-30, between 10:58 and 11:03 CT, by picker and in chat.
-Where the maintainer wrote a reply, its gist is given (paraphrased).
+Where the maintainer wrote a reply, its gist is given (paraphrased). Two came later that day, once
+the build was up: an amendment to ruling 3 (14:34 CT) and ruling 11 (14:39 CT).
 
 1. **Where it lives: a module of OpenMap** (option a). "Show places to explore" is extended and
    `Map/Tour.lua` is added. Section 3 is built on it.
@@ -395,6 +399,13 @@ Where the maintainer wrote a reply, its gist is given (paraphrased).
    whatever form upstream's maintainer prefers. That's being arranged with them, so nothing is
    opened upstream yet.
 3. **The look: the gold outline plus the place's name** (option a). No wash inside (3.2).
+
+   **Amended 2026-12-30, 14:34 CT, in chat: the names are dropped.** The question was #6's
+   performance budget. On upstream `main` the outlines alone already go past the zone-peak budget,
+   so the names needed either a budget of their own (today's cost plus 10%) or outlines built over
+   several frames. The maintainer chose neither, and dropped the names. The places keep the gold
+   outline only, with upstream's pin and its tooltip. #6 (phase B) is closed unmerged and its branch
+   is kept (3, 3.2).
 4. **Explored: the achievement criterion first**, then the achievement, then today's map test
    (option a, 3.1).
 5. **A click.** In the maintainer's words, paraphrased: Ctrl-click on the map already makes a
@@ -417,3 +428,7 @@ Where the maintainer wrote a reply, its gist is given (paraphrased).
    places to any of them (3.5).
 10. **The queue: also for OpenMap's pins** (option a). "Follow in order" in the Pins list, on the
     same queue (3.4).
+11. **The changelog and upstream's "explored but still listed" issues** (#611, #794, #832, #843,
+    #863): **link them after the in-game check** (by picker, 14:39 CT, the recommended option).
+    Phase A's (#2) changelog entry says nothing of them until an in-game check confirms #2 fixes
+    them. Then the entry names them.
